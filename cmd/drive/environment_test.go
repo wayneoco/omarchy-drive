@@ -26,7 +26,7 @@ func TestMirrorRejectsInheritedDeletionAfterPreview(t *testing.T) {
 
 func TestRcloneEnvironmentGuard(t *testing.T) {
 	f := newDriveFixture(t)
-	for _, key := range []string{"RCLONE_COPY_LINKS", "RCLONE_DRY_RUN", "RCLONE_CONFIG_PRIVATE_TOKEN", "RCLONE_FILTER"} {
+	for _, key := range []string{"RCLONE_COPY_LINKS", "RCLONE_DRY_RUN", "RCLONE_CONFIG_PRIVATE_TOKEN", "RCLONE_FILTER", "RCLONE_NO_TRAVERSE"} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, "private-value")
 			_, err := configured()
