@@ -5,6 +5,9 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 export HOME="$sandbox/test home" PATH="$sandbox/bin:$PATH" RCLONE_CONFIG="$sandbox/rclone.conf"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" GOPATH="$HOME/go" GOCACHE="$HOME/.cache/go-build"
+# Go's default read-only module cache would prevent unprivileged sandbox cleanup.
+export GOMODCACHE="$GOPATH/pkg/mod" GOFLAGS=-modcacherw
 mkdir -p "$HOME" "$sandbox/bin"
 cd "$sandbox"
 cat > bin/systemctl <<'SH'
@@ -42,6 +45,14 @@ units="$HOME/.config/systemd/user"
 run() { "$script" "$@" </dev/null >output 2>&1; }
 reject() { if run "$@"; then echo 'Unexpected success' >&2; exit 1; fi; }
 
+cat > bin/go <<'SH'
+#!/usr/bin/env bash
+[[ $* == 'env GOVERSION' ]] && echo go1.22.9
+SH
+chmod +x bin/go
+reject --check
+grep -q 'Go 1.23' output
+rm bin/go
 touch "$RCLONE_CONFIG"
 reject --check
 grep -q 'rclone config' output
@@ -54,10 +65,15 @@ run
 [[ -f $HOME/reloaded && -f $HOME/placed && -f $state/state.json ]]
 cmp "$repo/omarchy-drive.service" "$units/omarchy-drive.service"
 cmp "$repo/omarchy-drive.timer" "$units/omarchy-drive.timer"
-cmp "$repo/community.omarchy-drive/drive.py" "$plugin/drive.py"
+[[ -x $plugin/drive ]]
+grep -Fxq 'ExecStart=%h/.config/omarchy/plugins/community.omarchy-drive/drive due' "$units/omarchy-drive.service"
+for asset in "$repo/community.omarchy-drive"/{*.qml,ui/*.qml,i18n/*.json}; do
+  cmp "$asset" "$plugin/${asset#"$repo/community.omarchy-drive/"}"
+done
+cp "$plugin/drive" expected-drive
 printf '{"jobs":[],"history":[],"account":{"name":"fixture","type":"alias"}}\n' > "$state/state.json"
 cp "$state/state.json" expected
-printf '# older release\n' >> "$plugin/drive.py"
+printf '# older release\n' >> "$plugin/drive"
 # Refuse both paths before prompting, creating backups or changing the installation.
 exec 8>>"$state/lock"
 flock -n 8
@@ -79,17 +95,49 @@ reject
 grep -q 'interrupted transfer' output
 jq -e '.active == "interrupted"' "$state/state.json" >/dev/null
 cp expected "$state/state.json"
-grep -q 'older release' "$plugin/drive.py"
+grep -aFq 'older release' "$plugin/drive"
 if compgen -G "$state/before-update.*" >/dev/null; then exit 1; fi
 run
 cmp expected "$state/state.json"
-cmp "$repo/community.omarchy-drive/drive.py" "$plugin/drive.py"
-grep -q 'older release' "$state"/before-update.*/community.omarchy-drive/drive.py
+cmp expected-drive "$plugin/drive"
+grep -aFq 'older release' "$state"/before-update.*/community.omarchy-drive/drive
+
+# Upgrade an installation from the previous release, but never a customized unit.
+rm "$plugin/drive"
+printf '# omarchy-drive.timer\n' > "$plugin/drive.py"
+touch "$plugin/dialogs.css"
+cat > previous.service <<'UNIT'
+[Unit]
+Description=Run due Omarchy Drive folder transfers
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.config/omarchy/plugins/community.omarchy-drive/drive.py due
+UMask=0077
+UNIT
+cp previous.service "$units/omarchy-drive.service"
+printf '# custom unit\n' >> "$units/omarchy-drive.service"
+reject
+grep -q 'differs from this release' output
+grep -q 'custom unit' "$units/omarchy-drive.service"
+cp previous.service "$units/omarchy-drive.service"
+run --check
+cmp previous.service "$units/omarchy-drive.service"
+run
+cmp expected "$state/state.json"
+cmp expected-drive "$plugin/drive"
+cmp "$repo/omarchy-drive.service" "$units/omarchy-drive.service"
+if compgen -G "$plugin/*.py" || compgen -G "$plugin/*.css"; then exit 1; fi
+grep -q 'omarchy-drive.timer' "$state"/before-update.*/community.omarchy-drive/drive.py
 printf '# custom unit\n' >> "$units/omarchy-drive.service"
 reject
 grep -q 'differs from this release' output
 mkdir -p "${plugin%/*}/legacy.drive"
-cp "$plugin/drive.py" "${plugin%/*}/legacy.drive/drive.py"
+cp "$plugin/drive" "${plugin%/*}/legacy.drive/drive"
+reject
+grep -q 'Another Drive installation' output
+rm "${plugin%/*}/legacy.drive/drive"
+cp "$state"/before-update.*/community.omarchy-drive/drive.py "${plugin%/*}/legacy.drive/drive.py"
 reject
 grep -q 'Another Drive installation' output
 cmp expected "$state/state.json"

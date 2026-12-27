@@ -16,19 +16,16 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source ./lib/installation.sh
 
 printf 'Checking dependencies…\n'
-for cmd in pacman vercmp omarchy omarchy-shell rclone notify-send systemctl systemd-run flock jq; do
+for cmd in pacman vercmp omarchy omarchy-shell qs go rclone notify-send systemctl systemd-run flock jq; do
   command -v "$cmd" >/dev/null || fail "Missing command: $cmd. See Requirements in README.md."
 done
 check_idle
-pacman -Q omarchy quickshell qt6-declarative python python-gobject gtk3 rclone systemd libnotify ||
+pacman -Q omarchy quickshell qt6-declarative go rclone systemd libnotify ||
   fail 'Install the missing packages listed above, then try again.'
-/usr/bin/python3 -B - <<'PY'
-import sys
-if sys.version_info < (3, 9):
-    sys.exit('Drive requires Python 3.9 or later.')
-import gi
-gi.require_version('Gtk', '3.0')
-PY
+# Check the installed compiler without downloading a different toolchain.
+export GOTOOLCHAIN=local
+go_version=$(go env GOVERSION)
+[[ $(vercmp "${go_version#go}" 1.23) -ge 0 ]] || fail 'Go 1.23 or later is required.'
 rclone_info=$(rclone version)
 version=${rclone_info%%$'\n'*}
 [[ $(vercmp "${version#rclone v}" 1.68.0) -ge 0 ]] || fail 'rclone 1.68.0 or later is required.'
@@ -53,10 +50,21 @@ if $check_only; then
   exit 0
 fi
 
+mkdir -p "${target%/*}"
+stage=$(mktemp -d "$HOME/.config/omarchy/.drive-install.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+mkdir -p "$stage/$plugin"/{i18n,ui}
+cp "$plugin"/{manifest.json,*.qml} "$stage/$plugin/"
+cp "$plugin"/ui/*.qml "$stage/$plugin/ui/"
+cp "$plugin"/i18n/*.json "$stage/$plugin/i18n/"
+go build -trimpath -buildvcs=false -o "$stage/$plugin/drive" ./cmd/drive
+[[ -x $stage/$plugin/drive ]] || fail 'Build did not produce an executable Drive worker.'
+omarchy plugin validate "$stage/$plugin"
+
 mkdir -p "$state"
 # init takes the worker lock itself. Never reinitialize an existing mapping database.
 if [[ ! -e $state/state.json ]]; then
-  /usr/bin/python3 -B "$plugin/drive.py" init
+  "$stage/$plugin/drive" init
   [[ -f $state/state.json ]] || fail 'Initialization did not finish. Retry when Drive is idle.'
 fi
 # A transfer may have started during setup. Keep the worker lock through deployment.
@@ -64,14 +72,8 @@ exec 9>>"$state/lock"
 lock_drive
 check_state
 check_installation
-mkdir -p "${target%/*}" "$units"
+mkdir -p "$units"
 
-stage=$(mktemp -d "$HOME/.config/omarchy/.drive-install.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
-mkdir -p "$stage/$plugin/i18n"
-cp "$plugin"/{manifest.json,*.py,*.qml,*.css} "$stage/$plugin/"
-cp "$plugin"/i18n/*.json "$stage/$plugin/i18n/"
-omarchy plugin validate "$stage/$plugin"
 backup=''
 if [[ -d $target ]]; then
   backup=$(mktemp -d "$state/before-update.XXXXXXXX")

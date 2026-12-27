@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -32,11 +33,14 @@ BarWidget {
   function close() { popupOpen = false }
   function launch(key, jobId) {
     close()
-    const program = key === "all" ? "drive.py" : "manage.py"
-    const args = ["/usr/bin/python3", "-B", folder + program, key]
-    if (key === "manage" && jobId) args.push(jobId)
-    if (["all", "upload", "download", "add"].includes(key)) args.push(accountKey)
-    Quickshell.execDetached(args)
+    if (key === "all") {
+      Quickshell.execDetached([folder + "drive", "all", accountKey])
+      return
+    }
+    Quickshell.execDetached(["env", "QT_QUICK_CONTROLS_STYLE=Basic",
+      "DRIVE_ACTION=" + key, "DRIVE_JOB=" + (jobId || ""), "DRIVE_ACCOUNT=" + accountKey,
+      "DRIVE_BG=" + Commons.Color.background, "DRIVE_FG=" + Commons.Color.foreground,
+      "DRIVE_ACCENT=" + Commons.Color.accent, "qs", "-p", folder + "ui/shell.qml"])
   }
   onPopupOpenChanged: if (popupOpen) refresh()
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -50,11 +54,15 @@ BarWidget {
   }
   Process {
     id: about
-    command: ["/usr/bin/python3", "-B", root.folder + "accounts.py", root.requested]
+    command: [root.folder + "drive", "rpc", "quota", root.requested]
     stdout: StdioCollector {
       onStreamFinished: {
         if (root.requested !== root.accountKey) return
-        try { root.quota = JSON.parse(text) } catch (e) { root.offline = true }
+        try {
+          const result = JSON.parse(text)
+          root.offline = !!result.error
+          root.quota = root.offline ? null : result
+        } catch (e) { root.offline = true }
       }
     }
     onExited: code => {

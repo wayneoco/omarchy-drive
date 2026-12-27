@@ -1,6 +1,6 @@
 # Omarchy Drive
 
-Browse cloud files, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses Quickshell for the dashboard, GTK for dialogs and rclone for file transfers. It is not an official Omarchy or rclone project.
+Browse cloud files, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses QML and Quickshell for the dashboard and dialogs, a Go worker for sync management, and rclone for file transfers. It is not an official Omarchy or rclone project.
 
 <img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing storage usage, transfer controls and folder sync schedules">
 
@@ -10,7 +10,7 @@ These are the earliest versions with the required features, not a fully tested c
 
 | Dependency | Minimum | Tested with | Required feature |
 | --- | --- | --- | --- |
-| Python | 3.9 | 3.14.10 | [`Path.is_relative_to()`](https://docs.python.org/3/library/pathlib.html#pathlib.PurePath.is_relative_to) for folder checks |
+| Go | 1.23 | 1.27.4 | Build the worker during installation and updates; not needed at runtime |
 | rclone | 1.68.0 | 1.76.0 | [`listremotes --json`](https://github.com/rclone/rclone/releases/tag/v1.68.0) and bisync options for conflicts and version history |
 | systemd | 254 | 262.2 | [`systemd-run --expand-environment=no`](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) and user timers |
 
@@ -19,15 +19,14 @@ For the desktop dependencies below, the oldest compatible releases have not been
 | Desktop dependency | Tested with | Purpose |
 | --- | --- | --- |
 | Omarchy | 4.6.3 | Shell plugin API, bar and theme integration |
-| Quickshell / Qt | 0.3.2 (Omarchy build `2b4501a`) / 6.12.1 | QML dashboard |
-| PyGObject / GTK 3 | 3.58.1 / 3.24.52 | Python `gi` bindings and dialogs; GTK 4 alone is not sufficient |
+| Quickshell / Qt | 0.3.2 (Omarchy build `2b4501a`) / 6.12.1 | QML dashboard, Qt Quick Controls and dialogs |
 | libnotify | 0.8.9 | `notify-send` for transfer notifications |
 
 The installer checks the packages above, the three feature minimums, `jq`, `flock` and a running systemd user session. To check your setup without installing anything, run `./install.sh --check`.
 
 ## Installation
 
-The UI is in English. Dialogs use the Omarchy palette when available.
+The UI is in English. Dialogs use the Omarchy palette when opened. The installer builds the worker locally with Go and may download the pinned `golang.org/x/text` module for Unicode folder comparisons. No Python, PyGObject or GTK packages are required by Drive.
 
 From the repository root, run this as your normal user in an Omarchy desktop session, **without sudo**:
 
@@ -55,9 +54,9 @@ Configure accounts in `rclone config`. Click **Switch** under the dashboard titl
 
 ## Dashboard
 
-The dashboard shows account storage where supported (including other Google services for Google Drive), remaining space, folder schedules, and sync status. Click any folder to open its settings. Scroll to reach additional mappings. **Activity → Latest log** opens the most recent transfer details.
+The dashboard shows account storage where supported (including other Google services for Google Drive), remaining space, folder schedules, and sync status. Click any folder to open its settings. Scroll to reach additional mappings. Select an entry in **Activity** to see the latest log for that mapping. One-time transfers share one log.
 
-Use **← Back** or **Alt+Left** to return one step in a multi-step dialog. Previously submitted choices are restored unless you change an earlier answer. **Cancel** exits the workflow. In the Drive browser, the up arrow goes to the parent directory, not the previous dialog. Going back does not undo folders you already created.
+Use **← Back** or **Alt+Left** to return one step in a multi-step dialog. Earlier steps keep their selections while you go back. **Cancel** exits the workflow. In the Drive browser, **Up** goes to the parent directory, not the previous dialog. Going back does not undo folders you already created.
 
 - Upload or Browse Drive: choose one file or folder. Search within the current Drive folder and double-click a subfolder to enter it. The listing refreshes in place; Cancel closes the browser even while a folder loads. Select a folder and press Download to copy it. Existing destination names are skipped, not updated. New folder creates a real Drive folder immediately.
 - Add folder: choose a mode, schedule, local directory and remote directory. Review the dry run before confirming. The first transfer runs immediately. Remote contents can change between preview and execution.
@@ -80,7 +79,7 @@ Use **Synced folders → select a mapping → Protections**. New mappings show t
 
 ## Development
 
-Run `python3 -B -m unittest -v` from the repository root. The transfer tests use temporary local rclone aliases. On Omarchy, run `./test_install.sh` as a normal user to exercise installation, updates and removal with a disposable home directory and simulated desktop commands. Validate the plugin with `omarchy plugin validate "$PWD/community.omarchy-drive"`.
+Run `go test -count=1 ./...` and `go vet ./...` from the repository root. The transfer tests use temporary local rclone aliases. On Omarchy, run `./test_install.sh` as a normal user to exercise installation, updates and removal with a disposable home directory and simulated desktop commands. Validate the plugin with `omarchy plugin validate "$PWD/community.omarchy-drive"`.
 
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 

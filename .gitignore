@@ -1,9 +1,7 @@
-# Local tooling and Python bytecode
+# Local tooling and compiled workers
 .pi/
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
+/drive
+/community.omarchy-drive/drive
 
 # Credentials, transfer logs and private sync state
 .env
