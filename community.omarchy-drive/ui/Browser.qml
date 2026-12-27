@@ -15,6 +15,21 @@ Item {
   property string path: files ? parentPath(previous) : previous
   property var entries: null
   property bool creating: false
+  readonly property bool creatingFolder: creating
+  readonly property bool wide: true
+  readonly property string heading: creating ? "Create a folder" : files ? "Browse Drive" : "Choose a Drive folder"
+  readonly property string glyph: "󰉋"
+  readonly property string actionLabel: creating ? "Create" : files ? "Download" : "Use this folder"
+  readonly property bool canSubmit: creating ? validName(part) : entries !== null && (files ? !!selected : app.requestAction !== "add" || path !== "")
+  function submit() {
+    if (creating) createFolder()
+    else if (files) chosen(child(selected.Name), selected.IsDir)
+    else chosen(path, true)
+  }
+  function cancelFolder() {
+    creating = false
+    search.forceActiveFocus()
+  }
   readonly property string part: folderName.text.trim()
   readonly property var matches: {
     const query = search.text.toLowerCase()
@@ -120,11 +135,13 @@ Item {
       Layout.fillWidth: true
       Layout.fillHeight: true
       color: root.app.surface
-      radius: Commons.Style.cornerRadius
+      radius: 9
+      border.color: Qt.alpha(root.app.fg, 0.12)
 
       ListView {
         id: list
         anchors.fill: parent
+        anchors.margins: 4
         clip: true
         visible: !root.app.busy && !root.creating
         model: root.matches
@@ -172,10 +189,18 @@ Item {
               color: root.app.fg
             }
             Label {
-              text: row.modelData.IsDir ? "Folder" : row.modelData.Size >= 0
-                  ? Qt.locale().formattedDataSize(row.modelData.Size, 1, Locale.DataSizeSIFormat) : ""
+              visible: !row.modelData.IsDir
+              text: row.modelData.Size >= 0 ? Qt.locale().formattedDataSize(row.modelData.Size, 1, Locale.DataSizeSIFormat) : ""
               textFormat: Text.PlainText
-              color: row.modelData.IsDir ? root.app.accent : root.app.muted
+              color: root.app.muted
+            }
+            DriveButton {
+              visible: row.modelData.IsDir
+              quiet: true
+              verticalPadding: 2
+              text: ""
+              Accessible.name: "Open " + row.modelData.Name
+              onClicked: root.load(root.child(row.modelData.Name))
             }
           }
         }
@@ -223,34 +248,8 @@ Item {
       visible: !root.creating
       wrapMode: Text.Wrap
       color: root.app.muted
-      text: root.files ? "Double-click a folder to open it. Select a file or folder to download."
-          : "Open a folder, then choose Use this folder."
-    }
-    RowLayout {
-      Layout.fillWidth: true
-      Item { Layout.fillWidth: true }
-      DriveButton {
-        text: root.creating ? "Cancel" : "Open"
-        enabled: root.creating || !!root.selected?.IsDir
-        onClicked: {
-          if (root.creating) {
-            root.creating = false
-            search.forceActiveFocus()
-          } else root.activate()
-        }
-      }
-      DriveButton {
-        primary: true
-        iconText: root.creating ? "+" : root.files ? "󰇚" : ""
-        text: root.creating ? "Create" : root.files ? "Download" : "Use this folder"
-        enabled: root.creating ? root.validName(root.part)
-            : root.entries !== null && (!root.files || !!root.selected)
-        onClicked: {
-          if (root.creating) root.createFolder()
-          else if (root.files) root.chosen(root.child(root.selected.Name), root.selected.IsDir)
-          else root.chosen(root.path, true)
-        }
-      }
+      text: root.files ? "Select an item to download. Use › to open a folder."
+          : "Use › to open a folder, then choose Use this folder."
     }
   }
 }

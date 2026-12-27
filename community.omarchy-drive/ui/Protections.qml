@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Ui as Ui
-import qs.Commons as Commons
 
 Item {
   id: root
@@ -11,6 +10,12 @@ Item {
   required property var job
   required property var chosen
   required property bool creating
+
+  readonly property string heading: "Folder protections"
+  readonly property string glyph: "󰒃"
+  readonly property bool wide: true
+  readonly property string actionLabel: "Preview changes"
+  function submit() { chosen(exclusions(), keep.checked) }
 
   function exclusions() {
     const patterns = new Set()
@@ -44,16 +49,6 @@ Item {
         spacing: 8
 
         Label {
-          Layout.fillWidth: true
-          textFormat: Text.PlainText
-          text: "Folder protections"
-          color: root.app.fg
-          font.bold: true
-          font.pixelSize: Commons.Style.space(19)
-          wrapMode: Text.Wrap
-        }
-
-        Label {
           id: exclusionsLabel
           textFormat: Text.PlainText
           text: "Excluded files and folders"
@@ -75,7 +70,7 @@ Item {
           clip: true
           background: Rectangle {
             color: root.app.surface
-            radius: Commons.Style.cornerRadius
+            radius: 8
             border.color: editor.activeFocus ? root.app.accent : root.app.muted
           }
 
@@ -167,14 +162,6 @@ Item {
           }
         }
       }
-    }
-
-    DriveButton {
-      Layout.alignment: Qt.AlignRight
-      primary: true
-      iconText: "󰈈"
-      text: "Preview changes"
-      onClicked: root.chosen(root.exclusions(), keep.checked)
     }
   }
 }
