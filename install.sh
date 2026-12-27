@@ -84,7 +84,7 @@ if ! mv -- "$stage/$plugin" "$target"; then
   if [[ -n ${backup:-} ]]; then mv -- "$backup/$plugin" "$target"; fi
   fail 'Unable to install the plugin.'
 fi
-cp omarchy-drive.service omarchy-drive.timer "$units/"
+cp systemd/omarchy-drive.service systemd/omarchy-drive.timer "$units/"
 systemctl --user daemon-reload
 flock -u 9
 

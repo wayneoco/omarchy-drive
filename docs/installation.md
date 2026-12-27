@@ -1,0 +1,75 @@
+# Install and update Omarchy Drive
+
+[Omarchy Drive](../README.md) · [Troubleshooting](troubleshooting.md) · [Uninstall](#uninstall)
+
+## Requirements
+
+These are the earliest versions with the required features, not a fully tested compatibility matrix. Use current releases, especially for two-way sync.
+
+| Dependency | Minimum | Tested with | Required feature |
+| --- | --- | --- | --- |
+| Go | 1.23 | 1.27.4 | Build the worker during installation and updates; not needed at runtime |
+| rclone | 1.68.0 | 1.76.0 | [`listremotes --json`](https://github.com/rclone/rclone/releases/tag/v1.68.0) and bisync options for conflicts and version history |
+| systemd | 254 | 262.2 | [`systemd-run --expand-environment=no`](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) and user timers |
+
+For the desktop dependencies below, the oldest compatible releases have not been established. Use the Omarchy-packaged versions together rather than installing standalone Quickshell or Qt builds.
+
+| Desktop dependency | Tested with | Purpose |
+| --- | --- | --- |
+| Omarchy | 4.6.3 | Shell plugin API, bar and theme integration |
+| Quickshell / Qt | 0.3.2 (Omarchy build `2b4501a`) / 6.12.1 | QML dashboard, Qt Quick Controls and dialogs |
+| libnotify | 0.8.9 | `notify-send` for transfer notifications |
+
+The installer checks the packages above, the three feature minimums, `jq`, `flock` and a running systemd user session.
+
+## Before installation: connect a cloud account
+
+**Drive requires at least one configured rclone remote.** A remote is a name rclone uses for a storage connection. Run `rclone listremotes` to see which connections you already have.
+
+- If your remote is listed (for example, `gdrive:`), skip setup and continue to [Installation](#installation).
+- If it’s missing, run `rclone config`, choose **New remote**, select your storage provider and follow the sign-in prompts. Run `rclone listremotes` again to confirm the name appears.
+
+Authentication stays with rclone. See [Accounts](#accounts) for switching remotes and how Drive keeps each folder linked to its account.
+
+## Installation
+
+The UI is in English. Drive opens its dialogs in the Omarchy shell and uses the shell’s theme, buttons, dropdowns, switches and text fields. The installer builds the worker locally with Go and may download the pinned `golang.org/x/text` module for Unicode folder comparisons. No Python, PyGObject or GTK packages are required by Drive.
+
+Download and extract the source archive from the [latest release](https://github.com/wayneoco/omarchy-drive/releases/latest), or use a Git checkout. From the repository root, run these commands as your normal user in an Omarchy desktop session, **without sudo**:
+
+```sh
+./install.sh --check  # Optional: verify dependencies and remotes without installing
+./install.sh
+```
+
+If no remotes exist, the interactive installer offers to open `rclone config`. The installer does not install system packages, start transfers or enable new schedules.
+
+It validates and installs `community.omarchy-drive` under `~/.config/omarchy/plugins/`, installs the two user units under `~/.config/systemd/user/`, initializes missing state, reloads systemd and the shell plugins, and adds Drive to the bar. Opening the popup queries storage for the selected account.
+
+Click the Drive icon to open the dashboard. Start with a disposable folder and review the preview before confirming. **Two-way sync can propagate deletions; it is not a substitute for an independent backup.**
+
+**Transfer safety:** Both `./install.sh` and `./install.sh --check` exit without interrupting a busy Drive worker. Wait for it to finish, then retry. The installer checks again before replacing files and holds the worker lock through deployment. It also refuses state marked as interrupted. The lock covers this plugin’s jobs, not unrelated rclone processes.
+
+**Updates:** Close open files, check for [pending uploads or interrupted writable mounts](mounting.md#cache-and-interrupted-writes) and unmount all Drive accounts first. Then run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
+
+**Downgrading:** Never downgrade with pending writes or an unresolved writable session. Workers before 0.13 do not understand writable mounts. Drive 0.9 reads older mappings and activity. After a transfer writes new mapping fields, 0.8 cannot read that state. Similarly, a stopped mapping in 0.11 can contain a `cancelled` reason older workers do not recognize. A plugin backup alone is not a rollback. Do not delete state or restore stale bisync listings to work around this; use a compatible worker.
+
+## Accounts
+
+Click **Switch** under the dashboard title to choose a configured remote. The widget remembers the selection. New installations prefer Google Drive (`gdrive:` if available), otherwise use **Select remote**. Legacy mappings stay pinned to `gdrive:` even if it is missing.
+
+- Browsing, manual transfers, new mappings and **Sync now** use the selected remote. Switching does not move files or reassign mappings. Scheduled jobs continue on their own remotes. Activity and bar warnings cover all remotes.
+- Each mapping saves the remote name and backend type, not credentials. Missing or changed backends pause affected jobs. Never repoint an existing name to a different account of the same type: rclone’s remote list does not identify that change. Use a new name and a fresh mapping. Do not map aliases of the same storage to overlapping folders. Local folders must not overlap even across accounts.
+- Backend support for quota, moves, writable directories and bisync varies. Unavailable quota does not prevent browsing. Try a disposable folder and check the preview before relying on a new backend. Make sure rclone sees the same configuration from your desktop and systemd user environment.
+
+## Uninstall
+
+Finish transfers, resolve pending uploads and unmount all Drive accounts. From the same checkout used to install Drive, run as your normal desktop user:
+
+```sh
+./uninstall.sh
+```
+
+The script asks for confirmation, disables the user timer, removes the widget through Omarchy, removes the matching systemd user units and reloads the user manager. Use `./uninstall.sh --check` to check without making changes or `./uninstall.sh --yes` to skip only the prompt. The script refuses to proceed if Drive is busy, state indicates an interrupted transfer, another installation shares the same state, or the installed units differ from this release.
+
+Your local and remote files, rclone configuration, mappings, logs and version history are **not deleted**. Omarchy may keep a backup of the plugin. After reinstalling, review the preserved mappings before resuming existing schedules with `systemctl --user enable --now omarchy-drive.timer`.
