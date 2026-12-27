@@ -87,6 +87,9 @@ func (s *workerState) dispatch(action string, args []string) error {
 		if len(args) != 4 || args[0] != "Download" && args[0] != "Upload" || !filepath.IsAbs(args[1]) || args[2] != "" && !validRemotePath(args[2]) {
 			return errors.New("Invalid one-time transfer")
 		}
+		if err := checkMountOverlap(args[1]); err != nil {
+			return err
+		}
 		manual := &mapping{ID: "manual", Local: args[1], Mode: args[0]}
 		if err := decodeStrict([]byte(args[3]), &manual.Account); err != nil {
 			return err

@@ -152,6 +152,18 @@ func workerDir() (string, error) {
 }
 
 func withWorkerLock(fn func(*workerState) error) error {
+	return withDriveLock(func() error {
+		s, err := readState()
+		if err != nil {
+			return err
+		}
+		return fn(s)
+	})
+}
+
+// Releasing an existing read-only mount must remain possible even if mapping
+// state is unreadable. Keep it serialized with transfers and installation.
+func withDriveLock(fn func() error) error {
 	dir, err := workerDir()
 	if err != nil {
 		return err
@@ -170,11 +182,7 @@ func withWorkerLock(fn func(*workerState) error) error {
 		}
 		return err
 	}
-	s, err := readState()
-	if err != nil {
-		return err
-	}
-	return fn(s)
+	return fn()
 }
 
 func readState() (*workerState, error) {

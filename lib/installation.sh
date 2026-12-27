@@ -41,6 +41,13 @@ UNIT
 
 check_installation() {
   local worker unit
+  # Called again under the worker lock immediately before replacing files.
+  [[ -r /proc/self/mountinfo ]] || fail 'Cannot verify mounted filesystems.'
+  if grep -Eq " - fuse[.]rclone omarchy-drive-mount-${EUID}-[0-9a-f]{32} " /proc/self/mountinfo; then
+    fail 'Unmount Drive accounts from the Mounts dialog before updating or removing Drive.'
+  else
+    [[ $? == 1 ]] || fail 'Cannot verify mounted filesystems.'
+  fi
   # A previous plugin ID may share the timer and private mapping database.
   for worker in "$HOME"/.config/omarchy/plugins/*/{drive,drive.py}; do
     if [[ -f $worker && ${worker%/*} != "$target" ]] && LC_ALL=C grep -aFq 'omarchy-drive.timer' "$worker"; then

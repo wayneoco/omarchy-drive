@@ -59,6 +59,34 @@ Scope {
         else done(data)
       }
     }
+    function refreshMounts() {
+      call(["mounts"], rows => {
+        if (page) page.accounts = rows
+        else push(mountsPage, {accounts: rows})
+      })
+    }
+    function mountArgs(action, entry) {
+      const target = action === "mount" ? JSON.stringify({name: entry.name, type: entry.type}) : entry.path
+      return [action, target, entry.token]
+    }
+    function openMount(entry) {
+      call(mountArgs("open-mount", entry), url => {
+        if (!Qt.openUrlExternally(url)) problem = "Could not open the file manager."
+      })
+    }
+    function changeMount(entry) {
+      const mounted = entry.status === "mounted"
+      const detail = entry.name + ":  ·  " + entry.type + "\n\n" + entry.path + "\n\n" + (mounted
+          ? "Close files and terminals using this folder. The empty mount folder stays on disk."
+          : "Browse the entire account in your file manager. Opening files uses your network connection. The mount will not restart automatically.")
+      confirm(mounted ? "Unmount account?" : "Mount read-only?", detail, mounted ? "Unmount" : "Mount", () => {
+        applying = true
+        call(mountArgs(mounted ? "unmount" : "mount", entry), () => {
+          back()
+          refreshMounts()
+        })
+      }, mounted ? "Cloud files and sync schedules are not removed." : "This is not a backup. Cloud files remain online.")
+    }
     function finish(args) { call(args, () => shell.dismissed()) }
     function push(component, props) { pages.push(component, props, StackView.Immediate) }
     function back() {
@@ -138,7 +166,8 @@ Scope {
       } else problem = "Unknown Drive action."
     }
     Component.onCompleted: {
-      if (requestAction === "preferences") call(["preferences"], settings => push(preferencesPage, {settings}))
+      if (requestAction === "mounts") refreshMounts()
+      else if (requestAction === "preferences") call(["preferences"], settings => push(preferencesPage, {settings}))
       else if (requestAction === "about") call(["about"], info => push(aboutPage, {info}))
       else call(["state"], data => {
         state = data
@@ -245,6 +274,7 @@ Scope {
       })
     }
 
+    Component { id: mountsPage; Mounts { app: shell.dialogWindow } }
     Component { id: preferencesPage; Preferences { app: shell.dialogWindow } }
     Component { id: aboutPage; About { app: shell.dialogWindow } }
     Component { id: activityPage; Activity { app: shell.dialogWindow } }
@@ -450,7 +480,7 @@ Scope {
             anchors.right: submitButton.visible ? submitButton.left : parent.right
             anchors.rightMargin: submitButton.visible ? 6 : 0
             visible: submitButton.text !== "Close"
-            text: app.requestAction === "stop" && !!app.page?.warning ? "Keep running" : ["about", "activity", "stop"].includes(app.requestAction) ? "Close" : "Cancel"
+            text: app.requestAction === "stop" && !!app.page?.warning ? "Keep running" : (["about", "activity", "stop"].includes(app.requestAction) || (app.requestAction === "mounts" && pages.depth === 1)) ? "Close" : "Cancel"
             width: app.width < 440 ? implicitWidth : 116
             onClicked: shell.dismissed()
           }
