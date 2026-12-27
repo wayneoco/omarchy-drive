@@ -15,6 +15,24 @@ esac
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source ./lib/installation.sh
+
+# Only the release packager fills this literal. A checkout must never select
+# a pre-existing binary or switch modes based on environment variables.
+readonly bundle_sha256=''
+packages=(omarchy quickshell qt6-declarative rclone systemd libnotify)
+if [[ -z $bundle_sha256 ]]; then packages+=(go); fi
+
+verify_worker() {
+  local digest
+  [[ -f $1 && ! -L $1 && -x $1 ]] || return 1
+  digest=$(sha256sum < "$1") || return 1
+  [[ ${digest%% *} == "$bundle_sha256" ]]
+}
+
+bundle_supported() {
+  [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]]
+}
+
 if [[ ${1:-} == --doctor ]]; then
   source ./lib/doctor.sh
   doctor 2>/dev/null
@@ -22,16 +40,20 @@ if [[ ${1:-} == --doctor ]]; then
 fi
 
 printf 'Checking dependencies…\n'
-for cmd in pacman vercmp omarchy omarchy-shell qs go rclone notify-send systemctl systemd-run flock jq; do
+for cmd in pacman vercmp omarchy omarchy-shell qs rclone notify-send systemctl systemd-run flock jq; do
   command -v "$cmd" >/dev/null || fail "Missing command: $cmd. See Requirements in README.md."
 done
 check_idle
-pacman -Q omarchy quickshell qt6-declarative go rclone systemd libnotify ||
-  fail 'Install the missing packages listed above, then try again.'
-# Check the installed compiler without downloading a different toolchain.
-export GOTOOLCHAIN=local
-go_version=$(go env GOVERSION)
-[[ $(vercmp "${go_version#go}" 1.23) -ge 0 ]] || fail 'Go 1.23 or later is required.'
+pacman -Q "${packages[@]}" || fail 'Install the missing packages listed above, then try again.'
+if [[ -n $bundle_sha256 ]]; then
+  bundle_supported || fail 'This bundle requires Linux x86-64. Use the source archive instead.'
+  verify_worker bin/drive || fail 'Bundled worker missing or damaged. Get a fresh verified release.'
+else
+  # Check the installed compiler without downloading a different toolchain.
+  export GOTOOLCHAIN=local
+  go_version=$(go env GOVERSION) || fail 'Go 1.23 or later is required for source installs.'
+  [[ $(vercmp "${go_version#go}" 1.23) -ge 0 ]] || fail 'Go 1.23 or later is required.'
+fi
 rclone_info=$(rclone version)
 version=${rclone_info%%$'\n'*}
 [[ $(vercmp "${version#rclone v}" 1.76.0) -ge 0 ]] || fail 'rclone 1.76.0 or later is required for safe version recovery.'
@@ -68,8 +90,13 @@ mkdir -p "$stage/$plugin"/{i18n,ui}
 cp "$plugin"/{manifest.json,*.qml} "$stage/$plugin/"
 cp "$plugin"/ui/*.qml "$stage/$plugin/ui/"
 cp "$plugin"/i18n/*.json "$stage/$plugin/i18n/"
-go build -trimpath -buildvcs=false -o "$stage/$plugin/drive" ./cmd/drive
-[[ -x $stage/$plugin/drive ]] || fail 'Build did not produce an executable Drive worker.'
+if [[ -n $bundle_sha256 ]]; then
+  install -m 755 bin/drive "$stage/$plugin/drive"
+  verify_worker "$stage/$plugin/drive" || fail 'Staged worker checksum mismatch.'
+else
+  go build -trimpath -buildvcs=false -o "$stage/$plugin/drive" ./cmd/drive
+  [[ -x $stage/$plugin/drive ]] || fail 'Build did not produce an executable Drive worker.'
+fi
 omarchy plugin validate "$stage/$plugin"
 
 mkdir -p "$state"

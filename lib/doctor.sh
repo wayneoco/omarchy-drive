@@ -24,12 +24,19 @@ doctor_dependencies() {
   for command in pacman vercmp jq timeout flock omarchy omarchy-shell qs notify-send systemctl systemd-run; do
     if ! command -v "$command" >/dev/null; then doctor_line FAIL "Missing command: $command"; fi
   done
-  if pacman -Q omarchy quickshell qt6-declarative go rclone systemd libnotify >/dev/null; then
+  # shellcheck disable=SC2154 # install.sh chooses the source or bundle package set.
+  if pacman -Q "${packages[@]}" >/dev/null; then
     doctor_line OK 'Omarchy desktop and required packages installed.'
   else
     doctor_line FAIL 'Check the packages in the installation guide.'
   fi
-  if go_info=$(timeout 5 env -i PATH="$PATH" GOTOOLCHAIN=local go version) &&
+  if [[ -n ${bundle_sha256:-} ]]; then
+    if bundle_supported && verify_worker bin/drive; then
+      doctor_line OK 'Linux x86-64 bundle worker verified. Go is not required.'
+    else
+      doctor_line FAIL 'Unsupported system or damaged bundle. Use a verified Linux x86-64 release.'
+    fi
+  elif go_info=$(timeout 5 env -i PATH="$PATH" GOTOOLCHAIN=local go version) &&
     [[ $go_info =~ ^go\ version\ go([0-9.]+) ]] && doctor_version "${BASH_REMATCH[1]}" 1.23; then
     doctor_line OK 'Go meets the installation minimum.'
   else
@@ -122,7 +129,11 @@ doctor() {
           break
         fi
       done
-      doctor_worker
+      if [[ -n ${bundle_sha256:-} ]] && ! verify_worker "$target/drive"; then
+        doctor_line WARN 'Installed worker differs from this bundle. Skipping worker checks; use the matching release.'
+      else
+        doctor_worker
+      fi
     else
       doctor_line FAIL 'Plugin or worker missing, invalid or not owned by you. Check the installation.'
     fi

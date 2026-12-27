@@ -8,7 +8,7 @@ These are the supported minimums, not a guarantee for every backend. Use current
 
 | Dependency | Minimum | Tested with | Required feature |
 | --- | --- | --- | --- |
-| Go | 1.23 | 1.27.4 | Build the worker during installation and updates; not needed at runtime |
+| Go (source only) | 1.23 | 1.27.4 | Build the worker locally; not needed for the Linux x86-64 bundle |
 | rclone | 1.76.0 | 1.76.0 and 1.76.1 | Remote version recovery with link protections, bisync and writable cache support |
 | systemd | 254 | 262.2 | [`systemd-run --expand-environment=no`](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) and user timers |
 
@@ -20,7 +20,7 @@ For the desktop dependencies below, the oldest compatible releases have not been
 | Quickshell / Qt | 0.3.2 (Omarchy build `2b4501a`) / 6.12.1 | QML dashboard, Qt Quick Controls and dialogs |
 | libnotify | 0.8.9 | `notify-send` for transfer notifications |
 
-The installer checks the packages above, the three feature minimums, `jq`, `flock` and a running systemd user session.
+The installer checks the applicable packages and minimum versions, `jq`, `flock` and a running systemd user session. Only source installations check for Go.
 
 ## Before installation: connect a cloud account
 
@@ -33,9 +33,33 @@ Authentication stays with rclone. See [Accounts](#accounts) for switching remote
 
 ## Installation
 
-The UI is in English. Drive opens its dialogs in the Omarchy shell and uses the shell’s theme, buttons, dropdowns, switches and text fields. The installer builds the worker locally with Go and may download the pinned `golang.org/x/text` module for Unicode folder comparisons. No Python, PyGObject or GTK packages are required by Drive.
+The UI is in English. Drive opens its dialogs in the Omarchy shell and uses the shell’s theme, buttons, dropdowns, switches and text fields. No Python, PyGObject or GTK packages are required. Choose **one** of the following installation methods. Both use the same transfer lock, state checks and rollback handling.
 
-Download and extract the source archive from the [latest release](https://github.com/wayneoco/omarchy-drive/releases/latest), or use a Git checkout. From the repository root, run these commands as your normal user in an Omarchy desktop session, **without sudo**:
+### Linux x86-64 bundle
+
+For `uname -m` = `x86_64`, download `omarchy-drive-linux-amd64.tar.gz` and `SHA256SUMS` from the **same** [GitHub release](https://github.com/wayneoco/omarchy-drive/releases/latest) starting with v0.16.0. You do not need Go. Use a fresh directory for each release. Never extract over a previous installation or run an unverified installer.
+
+Before extracting, check the checksum and verify GitHub’s build provenance with a recent authenticated GitHub CLI (`gh`). Use the exact tag you selected, not necessarily the example below:
+
+```sh
+tag=v0.16.0
+archive=omarchy-drive-linux-amd64.tar.gz
+sha256sum "$archive" | cmp - SHA256SUMS &&
+  gh attestation verify "$archive" --repo wayneoco/omarchy-drive \
+    --signer-workflow wayneoco/omarchy-drive/.github/workflows/release.yml \
+    --source-ref "refs/tags/$tag" --deny-self-hosted-runners &&
+  tar -xzf "$archive" && cd omarchy-drive-linux-amd64
+```
+
+Stop if any step fails. A matching checksum detects corruption, but alone cannot establish who published the file. The attestation checks the repository, workflow and tag before you trust the included scripts. If you cannot verify the bundle, use a trusted source checkout instead. The installer checks the worker digest again before running it and never falls back to a compiler. Keep the extracted folder for diagnostics and removal.
+
+### Source archive or Git checkout
+
+Download and extract GitHub’s **Source code** archive or use a trusted checkout. This path always builds the worker with Go 1.23+ and may download the pinned `golang.org/x/text` module for Unicode folder comparisons. It ignores any existing worker binary. Use it on other architectures supported by your Omarchy installation and Go toolchain; prebuilt releases are tested only on Linux x86-64.
+
+### Run the installer
+
+From the extracted bundle, source directory or checkout, run these commands as your normal user in an Omarchy desktop session, **without sudo**:
 
 ```sh
 ./install.sh --check  # Optional: verify dependencies and remotes without installing
@@ -58,7 +82,7 @@ Click the Drive icon to open the dashboard. Start with a disposable folder and r
 
 Run `./install.sh --doctor` for a [read-only local health report](troubleshooting.md#run-local-diagnostics). It does not require a configured remote.
 
-`--check` is a preflight, not a trial deployment. During installation the newly built worker also reads the saved mappings under the transfer lock. An incompatible state file stops the upgrade before any installed files are replaced.
+`--check` is a preflight, not a trial deployment. During installation the staged worker also reads the saved mappings under the transfer lock. An incompatible state file stops the upgrade before any installed files are replaced.
 
 - **Before systemd accepts the deployment:** Drive prepares the plugin and both user units before replacing files. If a replacement, verification or user-manager reload fails, the installer attempts to restore the previous files under the same lock. A fresh install removes its own replacements, not your state directory. The installer never rolls back mappings, preferences, version archives, cached edits or bisync listings. Drive stages replacements alongside their destinations so it can restore files without copying across filesystems.
 - **If rollback is incomplete:** Preserve the reported staging and backup directories. Do not delete files or run a new install over them until you have inspected the failure. After manually restoring the files, or if the files were restored but systemd could not reload, run `systemctl --user daemon-reload` before using Drive.

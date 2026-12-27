@@ -11,9 +11,9 @@ Browse cloud files, mount accounts and schedule folder transfers from the Omarch
 
 ## Quick start
 
-1. On your Omarchy desktop, check the [requirements](docs/installation.md#requirements). You’ll need Go 1.23+, rclone 1.76.0+ and systemd 254+. Mounting is optional and requires FUSE 3.
+1. On your Omarchy desktop, check the [requirements](docs/installation.md#requirements). You’ll need rclone 1.76.0+ and systemd 254+. The Linux x86-64 bundle doesn’t require Go. Source installs need Go 1.23+. Mounting is optional and requires FUSE 3.
 2. Run `rclone listremotes`. If your account isn’t listed, [connect it with `rclone config`](docs/installation.md#before-installation-connect-a-cloud-account).
-3. Download and extract the [latest release](https://github.com/wayneoco/omarchy-drive/releases/latest). From the extracted folder, run as your desktop user **without sudo**:
+3. From the [latest release](https://github.com/wayneoco/omarchy-drive/releases/latest), [verify and extract the Linux x86-64 bundle](docs/installation.md#linux-x86-64-bundle) or use the source archive. From the extracted folder, run as your desktop user **without sudo**:
 
    ```sh
    ./install.sh --check

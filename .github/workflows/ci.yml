@@ -43,10 +43,10 @@ jobs:
             printf 'Run gofmt on:\n%s\n' "$unformatted"
             exit 1
           fi
-          for script in install.sh uninstall.sh tests/*.sh lib/*.sh; do
+          for script in install.sh uninstall.sh tests/*.sh lib/*.sh scripts/*.sh; do
             bash -n "$script"
           done
-          shellcheck -x install.sh uninstall.sh tests/*.sh lib/*.sh
+          shellcheck -x install.sh uninstall.sh tests/*.sh lib/*.sh scripts/*.sh
           cd community.omarchy-drive
           jq -e '.id == "community.omarchy-drive" and .entryPoints.barWidget == "BarWidget.qml"' manifest.json
           jq -e '.version | test("^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$")' manifest.json
@@ -100,6 +100,25 @@ jobs:
 
       - name: Verify source archive, documentation and disposable installation
         run: ./tests/archive.sh
+
+      - name: Build and exercise Linux x86-64 bundle without Go at install time
+        if: matrix.go == 'stable'
+        run: |
+          src=$(mktemp -d)
+          git archive "$GITHUB_SHA" | tar -xf - -C "$src"
+          cd "$src"
+          ./scripts/bundle.sh "$RUNNER_TEMP/bundle"
+          ./tests/install.sh --portable "$RUNNER_TEMP/bundle"
+
+      - name: Preserve the tested bundle for the release workflow
+        if: matrix.go == 'stable' && github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-amd64
+          overwrite: true
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+          compression-level: 0
 
       - name: Scan Go code and reachable vulnerabilities
         if: matrix.go == 'stable'

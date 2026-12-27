@@ -15,7 +15,7 @@ Unlike `--check`, this is a local health report, not an installation preflight. 
 - **FAIL** (exit 1): investigate before proceeding. For interrupted transfers, review Activity. For a detached writable session, preserve the cache and follow [writable recovery](mounting.md#cache-and-interrupted-writes).
 - **WARN** (exit 0 if there are no failures): for example, Drive is busy, optional FUSE support is missing or the installed assets differ from this checkout. If busy, run again when idle. Before the first install, only prerequisites are checked.
 
-The command does not build, repair, start a transfer, mount anything or change your timer. Use a trusted installation: it executes the installed worker and cannot authenticate its binary. Older workers without diagnostic support cannot report local state. A clean report does not verify credentials, remote connectivity, upload completion or file contents. Check **Mounts** for live upload status.
+The command does not build, repair, start a transfer, mount anything or change your timer. Use a trusted installation: diagnostics execute the installed worker. A source checkout cannot authenticate its binary. The Linux bundle compares the installed worker with its embedded checksum and skips worker checks on mismatch. Use the matching verified bundle, not a different release. Older workers without diagnostic support cannot report local state. A clean report does not verify credentials, remote connectivity, upload completion or file contents. Check **Mounts** for live upload status.
 
 ## Installation fails or the widget is missing
 

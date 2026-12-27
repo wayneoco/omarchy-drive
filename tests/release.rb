@@ -7,7 +7,15 @@ require 'yaml'
 jobs = YAML.safe_load(File.read(File.join(__dir__, '../.github/workflows/release.yml'))).fetch('jobs')
 validate = jobs.fetch('version').fetch('steps').find { |step| step['id'] == 'semver' }.fetch('run')
 manifest = jobs.fetch('version').fetch('steps').find { |step| step['id'] == 'manifest' }.fetch('run')
-publish = jobs.fetch('publish').fetch('steps').first.fetch('run')
+steps = jobs.fetch('publish').fetch('steps')
+publish = steps.find { |step| step['id'] == 'publish' }.fetch('run')
+assets = %w[omarchy-drive-linux-amd64.tar.gz SHA256SUMS]
+attest = steps.find_index { |step| step['uses']&.start_with?('actions/attest@') }
+abort 'Require provenance before publication' unless attest && attest < steps.index { |step| step['id'] == 'publish' }
+preflight = steps.index { |step| step['id'] == 'preflight' }
+abort 'Check tag before attesting' unless preflight && preflight < attest
+precheck = steps[preflight].fetch('run')
+abort 'Missing release subject' unless steps[attest].dig('with', 'subject-path').split == assets
 
 stable = %w[v0.0.0 1.2.3 v10.3.4+build-test 1.0.0+001]
 preview = %w[v1.0.0-rc.1 v1.0.0-alpha+meta 2.5.3-0.3.7 1.0.0-01a v0.7.0-0 1.2.3--]
@@ -63,11 +71,16 @@ Dir.mktmpdir do |dir|
     File.delete(file)
     _, status = run.call(manifest)
     abort 'Missing manifest accepted' if status.success?
+    _, status = run.call(precheck)
+    abort 'Matching tag rejected before attestation' unless status.success?
+    log, status = run.call(precheck, 'TAG_COMMIT' => 'moved')
+    abort 'Moved tag reached attestation' if status.success? || !log.include?('no longer points')
     env['PRERELEASE'] = prerelease
     log, status = run.call(publish)
     abort "Publication failed for #{tag}: #{log}" unless status.success?
     flags = %W[release create #{tag} --repo example/drive --verify-tag --generate-notes --title #{tag}]
     flags << '--prerelease' if preview.include?(tag)
+    flags.concat(assets)
     abort "Incorrect release arguments: #{tag}" unless File.readlines(args, chomp: true) == flags
     File.delete(args)
 

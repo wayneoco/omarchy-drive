@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # Integration test: use a disposable HOME and stub every desktop/session mutation.
 set -euo pipefail
-if (( $# > 1 )) || [[ $# == 1 && $1 != --portable ]]; then
-  echo 'Usage: ./tests/install.sh [--portable]' >&2
+if (( $# > 2 )) || [[ $# -gt 0 && $1 != --portable ]]; then
+  echo 'Usage: ./tests/install.sh [--portable [BUNDLE_DIRECTORY]]' >&2
   exit 2
 fi
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+bundle=false
+if [[ $# == 2 ]]; then
+  bundle=true
+  artifacts=$(realpath -- "$2")
+fi
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 # Environment-defined remotes override a disposable rclone.conf.
@@ -16,6 +21,15 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" GOPATH="$HO
 export GOMODCACHE="$GOPATH/pkg/mod" GOFLAGS=-modcacherw
 mkdir -p "$HOME" "$sandbox/bin"
 cd "$sandbox"
+if $bundle; then
+  (cd "$artifacts" && sha256sum --check --strict SHA256SUMS)
+  tar -xzf "$artifacts/omarchy-drive-linux-amd64.tar.gz"
+  repo="$sandbox/omarchy-drive-linux-amd64"
+  [[ -x $repo/bin/drive && ! -e $repo/go.mod && -s $repo/licenses/x-text-LICENSE ]]
+  export TEST_BUNDLE=yes
+else
+  unset TEST_BUNDLE
+fi
 cat > bin/systemctl <<'SH'
 #!/usr/bin/env bash
 case "$*" in
@@ -73,7 +87,9 @@ if [[ ${1:-} == --portable ]]; then
   # Hosted Linux runners lack Arch's package tools and Omarchy's validator.
   cat > bin/pacman <<'SH'
 #!/usr/bin/env bash
-[[ $* == '-Q omarchy quickshell qt6-declarative go rclone systemd libnotify' && ${TEST_MISSING_PACKAGE:-} != yes ]]
+expected='-Q omarchy quickshell qt6-declarative rclone systemd libnotify'
+if [[ ${TEST_BUNDLE:-} != yes ]]; then expected+=' go'; fi
+[[ $* == "$expected" && ${TEST_MISSING_PACKAGE:-} != yes ]]
 SH
   cat > bin/vercmp <<'SH'
 #!/usr/bin/env bash
@@ -105,14 +121,55 @@ if [[ ${1:-} == --portable ]]; then
   TEST_MISSING_PACKAGE=yes reject --check
   grep -q 'missing packages' output
 fi
-cat > bin/go <<'SH'
+if $bundle; then
+  # Even version checks or fallback builds are forbidden in the prebuilt path.
+  printf '#!/bin/bash\ntouch "%s/go-called"\nexit 1\n' "$sandbox" > bin/go
+  chmod +x bin/go
+  cat > bin/uname <<'SH'
+#!/bin/bash
+case $1 in
+  -s) echo "${TEST_OS:-Linux}" ;;
+  -m) echo aarch64 ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x bin/uname
+  reject --check
+  grep -q 'requires Linux x86-64' output
+  TEST_OS=Darwin reject --check
+  grep -q 'requires Linux x86-64' output
+  rm bin/uname
+  mv "$repo/bin/drive" original
+  reject --check
+  grep -q 'worker missing or damaged' output
+  ln -s "$sandbox/original" "$repo/bin/drive"
+  reject --check
+  grep -q 'worker missing or damaged' output
+  rm "$repo/bin/drive"
+  printf '#!/bin/bash\ntouch "%s/tampered"\n' "$sandbox" > "$repo/bin/drive"
+  chmod +x "$repo/bin/drive"
+  reject
+  grep -q 'worker missing or damaged' output
+  [[ ! -e tampered && ! -e $state && ! -e $plugin ]]
+  mv original "$repo/bin/drive"
+else
+  cat > bin/go <<'SH'
 #!/usr/bin/env bash
 [[ $* == 'env GOVERSION' ]] && echo go1.22.9
 SH
-chmod +x bin/go
-reject --check
-grep -q 'Go 1.23' output
-rm bin/go
+  chmod +x bin/go
+  # A stray binary and matching inherited variable cannot select bundle mode.
+  mkdir -p source/bin
+  cp "$repo/install.sh" source/
+  cp -R "$repo/lib" source/
+  printf '#!/bin/bash\ntouch "%s/stray-worker"\n' "$sandbox" > source/bin/drive
+  chmod +x source/bin/drive
+  digest=$(sha256sum < source/bin/drive)
+  script="$sandbox/source/install.sh" bundle_sha256=${digest%% *} reject --check
+  grep -q 'Go 1.23' output
+  [[ ! -e stray-worker ]]
+  rm bin/go
+fi
 cat > bin/rclone <<'SH'
 #!/usr/bin/env bash
 echo 'private-fixture-error' >&2
@@ -139,6 +196,19 @@ TEST_SYSTEMD=253 reject --check
 grep -q 'systemd 254' output
 run --check
 [[ ! -e $plugin && ! -e $state && ! -e $HOME/placed ]]
+if $bundle; then
+  # Simulate a corrupted copy after the initial digest check, before worker init.
+  cat > bin/install <<'SH'
+#!/bin/bash
+/usr/bin/install "$@" || exit 1
+printf 'damaged' >> "${!#}"
+SH
+  chmod +x bin/install
+  reject
+  grep -q 'Staged worker checksum mismatch' output
+  [[ ! -e $plugin && ! -e $state && ! -e $HOME/placed ]]
+  rm bin/install
+fi
 # Fresh deployment: no old files to restore, and no desktop registration on failure.
 TEST_DEPLOY=reload reject
 grep -q 'Installation rolled back' output
@@ -155,6 +225,15 @@ grep -Fxq 'ExecStart=%h/.config/omarchy/plugins/community.omarchy-drive/drive du
 for asset in "$repo/community.omarchy-drive"/{*.qml,ui/*.qml,i18n/*.json}; do
   cmp "$asset" "$plugin/${asset#"$repo/community.omarchy-drive/"}"
 done
+if $bundle; then
+  cmp "$repo/bin/drive" "$plugin/drive"
+  mv "$plugin/drive" installed-worker
+  cp installed-worker "$plugin/drive"
+  printf 'changed' >> "$plugin/drive"
+  run --doctor
+  grep -q 'Installed worker differs' output
+  mv installed-worker "$plugin/drive"
+fi
 cp "$plugin/drive" expected-drive
 mkdir "$HOME/Documents" "$state/baseline"
 jq -n --arg local "$HOME/Documents" --argjson identity "$(stat -c '[%d,%i]' "$HOME/Documents")" '
@@ -349,6 +428,7 @@ run --yes
 [[ -f $state/versions/saved && -f $units/unrelated.service ]]
 check_preserved
 cmp expected-config "$RCLONE_CONFIG"
+[[ ! -e go-called ]]
 run --yes
 grep -q 'Nothing to remove' output
 echo 'Uninstaller checks passed.'
