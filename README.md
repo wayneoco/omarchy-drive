@@ -93,6 +93,19 @@ Run `go test -count=1 ./...` and `go vet ./...` from the repository root. The tr
 
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 
+## CI and releases
+
+Opening, reopening or updating a pull request runs **CI → Build and test**. It checks Go formatting, shell syntax and plugin metadata, builds and vets the worker, and runs the Go tests with disposable local rclone remotes. Desktop and installer checks still run locally on Omarchy.
+
+Include the intended version in `community.omarchy-drive/manifest.json` before merging. To publish the release, check out the merged commit and push a new [SemVer](https://semver.org/) tag, for example:
+
+```sh
+git tag -a v0.8.0 -m 'Release 0.8.0'
+git push origin v0.8.0
+```
+
+The `v` prefix is optional. The release workflow reruns CI on the tagged commit, then publishes a GitHub Release with generated notes and GitHub’s source archives. Tags such as `v0.8.0-rc.1` produce prereleases. Non-SemVer tags, tag updates and deletions are ignored. The workflow does not choose a version, edit the manifest or create tags.
+
 ## Uninstall
 
 From the same checkout used to install Drive, run as your normal desktop user:
