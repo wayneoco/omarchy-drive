@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Ui as Ui
-import qs.Commons as Commons
 
 Item {
   id: root
@@ -11,6 +10,12 @@ Item {
   required property var job
   required property var chosen
   required property bool creating
+
+  readonly property string heading: creating ? "Add a synced folder" : "Edit sync"
+  readonly property string glyph: creating ? "󰝰" : "󰑐"
+  readonly property string actionLabel: scheduleOnly ? "Save schedule" : creating ? "Continue" : "Preview changes"
+  readonly property bool canSubmit: !scheduleOnly || minutes !== job.minutes
+  function submit() { chosen(mode.value, minutes) }
 
   readonly property bool mirror: mode.value === "Mirror"
   readonly property bool scheduleOnly: !creating && mode.value === job.mode
@@ -31,17 +36,7 @@ Item {
 
       ColumnLayout {
         width: form.availableWidth
-        spacing: 8
-
-        Label {
-          Layout.fillWidth: true
-          textFormat: Text.PlainText
-          text: root.creating ? "Add a synced folder" : "Edit sync"
-          color: root.app.fg
-          font.bold: true
-          font.pixelSize: Commons.Style.space(19)
-          wrapMode: Text.Wrap
-        }
+        spacing: 12
 
         Label {
           Layout.fillWidth: true
@@ -116,15 +111,6 @@ Item {
                 + (root.job && root.job.paused ? " This mapping will stay paused." : "")
         }
       }
-    }
-
-    DriveButton {
-      Layout.alignment: Qt.AlignRight
-      primary: true
-      iconText: root.scheduleOnly ? "" : ""
-      text: root.scheduleOnly ? "Save schedule" : root.creating ? "Continue" : "Preview changes"
-      enabled: !root.scheduleOnly || root.minutes !== root.job.minutes
-      onClicked: root.chosen(mode.value, root.minutes)
     }
   }
 }

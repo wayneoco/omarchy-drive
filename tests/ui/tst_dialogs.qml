@@ -66,7 +66,7 @@ Item {
     function press(text) {
       const button = find(app, item => item.visible && item instanceof Drive.DriveButton && item.text === text)
       verify(button !== null, "Missing button: " + text)
-      verify(button.enabled, "Disabled button: " + text)
+      tryCompare(button, "enabled", true, 2000)
       tryVerify(() => {
         const pos = button.mapToItem(app, 0, 0)
         return button.width > 0 && button.height > 0 && pos.x >= 0 && pos.y >= 0
@@ -101,6 +101,8 @@ Item {
       toggle.toggled()
       press("Preview changes")
       verify(stack.currentItem.text.includes("Version history: Off"))
+      verify(!stack.currentItem.canSubmit, "A second click must not immediately approve a preview")
+      stack.currentItem.submit()
       compare(actions(), "state,preview,preview")
       press("Apply & run")
       compare(actions(), "state,preview,preview,start")
@@ -130,7 +132,8 @@ Item {
       compare(page.minutes, 15)
       mode.changed("Mirror")
       press("Preview changes")
-      verify(stack.currentItem.text.includes("DELETED"))
+      const warning = find(stack.currentItem, item => item instanceof Label && item.text.includes("DELETED"))
+      verify(warning !== null && warning.visible, "Mirror warning must remain visible outside the scrolling log")
       compare(JSON.parse(Backend.calls[1][2])[2], 0)
       compare(actions(), "state,preview")
     }
@@ -144,6 +147,33 @@ Item {
       compare(actions(), "state,start")
       compare(Backend.calls[1][1], "settings")
       compare(JSON.parse(Backend.calls[1][2])[2], 60)
+    }
+
+    function test_mappingCannotUseRemoteRoot() {
+      open("add")
+      press("Continue")
+      stack.currentItem.selected("file:///Example")
+      tryCompare(app, "busy", false)
+      compare(stack.currentItem.heading, "Choose a Drive folder")
+      verify(!stack.currentItem.canSubmit)
+      const arrow = find(stack.currentItem, item => item instanceof Drive.DriveButton && item.visible && item.text === "")
+      verify(arrow !== null)
+      arrow.clicked()
+      tryCompare(app, "busy", false)
+      compare(stack.currentItem.path, "Notes")
+      verify(stack.currentItem.canSubmit)
+      compare(actions(), "state,list,list")
+    }
+
+    function test_backOutOfFolderCreation() {
+      open("download")
+      compare(stack.currentItem.heading, "Browse Drive")
+      press("New folder")
+      compare(stack.currentItem.heading, "Create a folder")
+      press("Back")
+      compare(stack.currentItem.heading, "Browse Drive")
+      compare(stack.depth, 1)
+      compare(actions(), "state,list")
     }
 
     function test_browser_data() {
