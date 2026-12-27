@@ -4,9 +4,34 @@ Browse cloud files, transfer folders and schedule backups or two-way sync from t
 
 <img src="dashboard.png" width="412" alt="Example Drive dashboard with storage, transfer actions and folder sync schedules">
 
+## Requirements
+
+These are the earliest versions with the required features, not a fully tested compatibility matrix. Use current releases, especially for two-way sync.
+
+| Dependency | Minimum | Tested with | Required feature |
+| --- | --- | --- | --- |
+| Python | 3.9 | 3.14.10 | [`Path.is_relative_to()`](https://docs.python.org/3/library/pathlib.html#pathlib.PurePath.is_relative_to) for folder checks |
+| rclone | 1.68.0 | 1.76.0 | [`listremotes --json`](https://github.com/rclone/rclone/releases/tag/v1.68.0) and bisync options for conflicts and version history |
+| systemd | 254 | 262.2 | [`systemd-run --expand-environment=no`](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) and user timers |
+
+For the desktop dependencies below, the oldest compatible releases have not been established. Use the Omarchy-packaged versions together rather than installing standalone Quickshell or Qt builds.
+
+| Desktop dependency | Tested with | Purpose |
+| --- | --- | --- |
+| Omarchy | 4.6.3 | Shell plugin API, bar and theme integration |
+| Quickshell / Qt | 0.3.2 (Omarchy build `2b4501a`) / 6.12.1 | QML dashboard |
+| PyGObject / GTK 3 | 3.58.1 / 3.24.52 | Python `gi` bindings and dialogs; GTK 4 alone is not sufficient |
+| libnotify | 0.8.9 | `notify-send` for transfer notifications |
+
+Check your installed packages on Omarchy:
+
+```sh
+pacman -Q omarchy quickshell qt6-declarative python python-gobject gtk3 rclone systemd libnotify
+```
+
 ## Installation
 
-Requires Omarchy with Quickshell plugin support, Python 3, PyGObject with GTK 3, rclone with `listremotes --json` and `bisync`, systemd user services and `notify-send`. The UI is in English. Dialogs use the Omarchy palette when available.
+The UI is in English. Dialogs use the Omarchy palette when available.
 
 Configure a named remote with `rclone config` and verify it with `rclone listremotes`. The plugin uses your existing authentication. It does not need a separate API key or an rclone server. Opening the popup queries storage for the selected account.
 
