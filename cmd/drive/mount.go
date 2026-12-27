@@ -21,10 +21,17 @@ import (
 // mounted accounts. A new device name identifies each individual mount.
 type mountEntry struct {
 	Account
-	Path    string `json:"path"`
-	Status  string `json:"status"`
-	Token   string `json:"token"`
-	Problem string `json:"problem"`
+	Path       string `json:"path"`
+	Status     string `json:"status"`
+	Token      string `json:"token"`
+	Problem    string `json:"problem"`
+	Writable   bool   `json:"writable"`
+	Recovery   bool   `json:"recovery"`
+	Pending    int    `json:"pending"`
+	Uploading  int    `json:"uploading"`
+	CacheBytes int64  `json:"cacheBytes"`
+	CacheMax   int    `json:"cacheMax"`
+	Reserve    int    `json:"reserve"`
 }
 
 func cloudRoot() (string, error) {
@@ -134,6 +141,11 @@ func listMounts() ([]mountEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	dir, err := workerDir()
+	if err != nil {
+		return nil, err
+	}
+	cache, cacheErr := sessions(dir)
 	accounts, configErr := configured()
 	// Discover existing mounts from the kernel even after a config change or
 	// a renamed Cloud folder. Never label a session with a new account type.
@@ -147,18 +159,54 @@ func listMounts() ([]mountEntry, error) {
 		if !slices.Contains(accounts, a) || r.Path != filepath.Join(cloud, a.Name) {
 			e.Problem = "Account or location changed. Unmount before mounting again."
 		}
+		if !r.ReadOnly {
+			e.Writable = true
+			w, err := sessionFor(cache, r.Source)
+			if err != nil {
+				e.Problem = err.Error()
+			} else {
+				e.Account = w.Account
+				e.CacheMax, e.Reserve = w.CacheMax, w.Reserve
+				stats, err := writableStats(r.Source)
+				if err != nil {
+					e.Problem = err.Error()
+				} else {
+					e.Pending, e.Uploading, e.CacheBytes = stats.Pending, stats.Uploading, stats.CacheBytes
+					e.Problem = ""
+				}
+			}
+		}
 		if !uniqueMount(records, r.Path, r.Source) {
 			e.Status = "blocked"
 			e.Problem = "Overlapping mounts. Inspect the mount location first."
 		}
 		entries = append(entries, e)
 	}
+	for _, w := range cache {
+		if w.Token != "" && !slices.Contains(accounts, w.Account) && !slices.ContainsFunc(entries, func(e mountEntry) bool { return e.Token == w.Token }) {
+			entries = append(entries, mountEntry{Account: w.Account, Status: "blocked", Recovery: true, Problem: "Restore the original remote configuration to recover pending edits. Keep the cache."})
+		}
+	}
 	if configErr != nil && len(entries) == 0 {
 		return nil, configErr
 	}
 	for _, a := range accounts {
 		if !slices.ContainsFunc(entries, func(e mountEntry) bool { return e.Name == a.Name || e.Path == filepath.Join(cloud, a.Name) }) {
-			entries = append(entries, mountTarget(s, a, cloud, records))
+			e := mountTarget(s, a, cloud, records)
+			e.CacheMax, e.Reserve = 5, 2
+			if w, ok := cache[a.Name]; ok {
+				e.CacheMax, e.Reserve = w.CacheMax, w.Reserve
+				if w.Token != "" {
+					e.Recovery = true
+					e.Token = w.Token
+				}
+			} else if cacheErr != nil {
+				if _, err := os.Lstat(cacheDir(dir, a.Name)); !errors.Is(err, os.ErrNotExist) {
+					e.Status = "blocked"
+					e.Problem = cacheErr.Error()
+				}
+			}
+			entries = append(entries, e)
 		}
 	}
 	return entries, nil
@@ -172,7 +220,8 @@ func mountRequest(action string, args []string) (any, error) {
 		return accessMount(action, args)
 	}
 	var a Account
-	if action != "mount" || len(args) != 2 || decodeStrict([]byte(args[0]), &a) != nil || !a.valid() || !mountNameOK(a.Name) {
+	writable := action == "mount-write" || action == "recover-mount"
+	if !((action == "mount" && len(args) == 2) || (writable && len(args) == 4)) || decodeStrict([]byte(args[0]), &a) != nil || !a.valid() || !mountNameOK(a.Name) {
 		return nil, errors.New("Invalid mount request.")
 	}
 	token := args[1]
@@ -192,6 +241,25 @@ func mountRequest(action string, args []string) (any, error) {
 		if entry.Status == "blocked" {
 			return errors.New(entry.Problem)
 		}
+		entry.Writable = writable
+		entry.Recovery = action == "recover-mount"
+		if entry.Recovery {
+			if !writeToken(token) || entry.Status != "available" {
+				return errors.New("Refresh Mounts before recovery.")
+			}
+			entry.Token = token
+		} else if err := checkWritableConflict(a); err != nil {
+			return err
+		}
+		if writable {
+			if err := checkWriteSchedules(s, a.Name); err != nil {
+				return err
+			}
+			entry.CacheMax, entry.Reserve, err = parseLimits(args[2:])
+			if err != nil {
+				return err
+			}
+		}
 		if entry.Token != token {
 			return errors.New("Mount changed. Refresh Mounts and try again.")
 		}
@@ -202,11 +270,20 @@ func mountRequest(action string, args []string) (any, error) {
 			if err := checkMountDir(entry.Path, true); err != nil {
 				return err
 			}
-			return startMount(entry)
+			return startMount(s.dir, entry)
 		}
 		return errors.New("This account is already mounted.")
 	})
 	return nil, err
+}
+
+func checkWriteSchedules(s *workerState, name string) error {
+	for _, j := range s.Jobs {
+		if j.Account.Name == name && j.Mode == "Backup" && j.Minutes > 0 && !j.Paused {
+			return errors.New("Pause scheduled Backup mappings for this account first. Review local copies before resuming to avoid overwriting cloud edits.")
+		}
+	}
+	return nil
 }
 
 func uniqueMount(records []mountRecord, path, token string) bool {
@@ -252,11 +329,33 @@ func accessMount(action string, args []string) (any, error) {
 			result = (&url.URL{Scheme: "file", Path: args[0]}).String()
 			return nil
 		case "unmount":
+			var w writeSession
+			dir, err := workerDir()
+			if err != nil {
+				return err
+			}
+			if writeToken(args[1]) {
+				cache, _ := sessions(dir) // A different damaged cache must not prevent unmount.
+				w, err = sessionFor(cache, args[1])
+				if err != nil {
+					return err
+				}
+				if err := checkWritableIdle(w.Token); err != nil {
+					return err
+				}
+				records, err = mountedFilesystems()
+				if err != nil || !uniqueMount(records, args[0], args[1]) {
+					return errors.New("Mount changed. Refresh Mounts and try again.")
+				}
+			}
 			// Normal FUSE unmount fails on busy files. Never force or lazy-detach.
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			if exec.CommandContext(ctx, "fusermount3", "-u", "--", args[0]).Run() != nil {
 				return errors.New("Cannot unmount. Close files and terminals in the mount, then refresh and retry.")
+			}
+			if w.Token != "" {
+				return finishSession(dir, w)
 			}
 			return nil
 		}
@@ -269,6 +368,9 @@ func accessMount(action string, args []string) (any, error) {
 // environment, then replace this process so systemd supervises rclone directly.
 func serveMount(args []string) error {
 	prefix := fmt.Sprintf("omarchy-drive-mount-%d-", os.Geteuid())
+	if len(args) == 3 && writeToken(args[2]) {
+		prefix = writePrefix()
+	}
 	if len(args) != 3 || os.Getenv("NOTIFY_SOCKET") == "" || !strings.HasPrefix(args[2], prefix) {
 		return errors.New("Expected a Drive mount service.")
 	}
@@ -314,7 +416,16 @@ func serveMount(args []string) error {
 	if err != nil {
 		return err
 	}
-	command := []string{bin, "mount", remote, entry.Path, "--read-only", "--vfs-cache-mode=off", "--devname", args[2], "--umask=077", "--allow-other=false", "--allow-root=false", "--allow-non-empty=false", "--daemon=false", "--rc=false", "--copy-links=false", "--links=false", "--local-links=false"}
+	command := []string{bin, "mount", remote, entry.Path, "--devname", args[2], "--umask=077", "--allow-other=false", "--allow-root=false", "--allow-non-empty=false", "--daemon=false", "--copy-links=false", "--links=false", "--local-links=false"}
+	if writeToken(args[2]) {
+		flags, err := writableArgs(s.dir, a, args[2])
+		if err != nil {
+			return err
+		}
+		command = append(command, flags...)
+	} else {
+		command = append(command, "--read-only", "--vfs-cache-mode=off", "--rc=false")
+	}
 	return syscall.Exec(bin, prefs.transferArgs(command), os.Environ())
 }
 
@@ -349,7 +460,7 @@ func mountConfigPath() (string, error) {
 	return path, nil
 }
 
-func startMount(entry mountEntry) error {
+func startMount(dir string, entry mountEntry) error {
 	id, err := randomID()
 	if err != nil {
 		return err
@@ -363,6 +474,12 @@ func startMount(entry mountEntry) error {
 	if err != nil {
 		return err
 	}
+	if entry.Writable {
+		token = writePrefix() + id
+		if err := startSession(dir, config, token, entry); err != nil {
+			return err
+		}
+	}
 	description, err := json.Marshal(entry.Account)
 	if err != nil {
 		return err
@@ -371,11 +488,14 @@ func startMount(entry mountEntry) error {
 		"--description=Omarchy Drive: " + string(description), "--property=TimeoutStartSec=30s", "--property=UMask=0077", "--setenv=HOME", "--setenv=RCLONE_CONFIG=" + config}
 	args = append(args, "--", exe, "serve-mount", entry.Name, entry.Type, token)
 	if err := exec.Command("systemd-run", args...).Run(); err != nil {
-		return fmt.Errorf("Cannot start the read-only mount. Check FUSE and the remote. See journalctl --user -u %s", token)
+		return fmt.Errorf("Cannot start mount. Check FUSE and the remote, then refresh Mounts. See journalctl --user -u %s", token)
 	}
 	records, err := mountedFilesystems()
 	if err == nil && uniqueMount(records, entry.Path, token) {
 		return nil
+	}
+	if entry.Writable {
+		return errors.New("Cannot verify writable mount. Keep the cache, check the service and refresh Mounts.")
 	}
 	if exec.Command("systemctl", "--user", "stop", token+".service").Run() != nil {
 		return fmt.Errorf("Cannot verify or stop %s.service. Inspect the unit before retrying.", token)

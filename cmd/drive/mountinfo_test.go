@@ -53,6 +53,43 @@ func TestParseMountInfo(t *testing.T) {
 	}
 }
 
+func TestParseMountInfoWritable(t *testing.T) {
+	const source = "omarchy-drive-write-1000-0123456789abcdef0123456789abcdef"
+	const line = "41 25 0:32 / /Drive rw,nosuid - fuse.rclone " + source + " rw,user_id=1000,group_id=1000"
+	records, err := parseMountInfo(strings.NewReader(line), 1000)
+	mustTest(t, err)
+	want := mountRecord{Path: "/Drive", Source: source, FSType: "fuse.rclone", Owned: true}
+	if len(records) != 1 || records[0] != want {
+		t.Fatalf("unexpected writable mount: %+v", records)
+	}
+	if err := checkMountOverlapIn("/Drive/new", records); err == nil {
+		t.Fatal("allowed a transfer into a writable mount")
+	}
+	for _, tc := range []struct{ old, replacement string }{
+		{"0:32 / ", "0:32 /subdir "},
+		{"fuse.rclone", "fuse.sshfs"},
+		{"rw,nosuid", "ro,nosuid"},
+		{"rw,nosuid", "ro,rw,nosuid"},
+		{"rw,nosuid", "nosuid"},
+		{"rw,user_id", "ro,user_id"},
+		{"rw,user_id", "ro,rw,user_id"},
+		{"rw,user_id", "user_id"},
+		{"write-1000-", "write-1001-"},
+		{"write-1000-", "mount-1000-"},
+		{source, source + "0"},
+		{source, source[:len(source)-1] + "F"},
+		{"user_id=1000", "user_id=1001"},
+		{"user_id=1000,", ""},
+	} {
+		input := strings.Replace(line, tc.old, tc.replacement, 1)
+		got, err := parseMountInfo(strings.NewReader(input), 1000)
+		mustTest(t, err)
+		if len(got) != 1 || got[0].Owned {
+			t.Errorf("claimed foreign writable mount: %s", input)
+		}
+	}
+}
+
 func TestParseMountInfoDoesNotUsePartialResults(t *testing.T) {
 	const valid = "25 1 8:1 / / rw - ext4 /dev/data rw\n"
 	for _, tail := range []io.Reader{

@@ -19,7 +19,7 @@ type mountRecord struct {
 }
 
 var mountInfoEscapes = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
-var mountInfoSource = regexp.MustCompile(`^omarchy-drive-mount-([0-9]+)-[0-9a-f]{32}$`)
+var mountInfoSource = regexp.MustCompile(`^omarchy-drive-(mount|write)-([0-9]+)-[0-9a-f]{32}$`)
 
 func parseMountInfo(r io.Reader, uid int) ([]mountRecord, error) {
 	var records []mountRecord
@@ -42,9 +42,18 @@ func parseMountInfo(r io.Reader, uid int) ([]mountRecord, error) {
 			FSType:   fs[0],
 			ReadOnly: slices.Contains(options, "ro") && !slices.Contains(options, "rw"),
 		}
-		if fields[3] == "/" && m.FSType == "fuse.rclone" && m.ReadOnly {
+		if fields[3] == "/" && m.FSType == "fuse.rclone" {
 			match := mountInfoSource.FindStringSubmatch(m.Source)
-			m.Owned = match != nil && match[1] == user && slices.Contains(strings.Split(fs[2], ","), "user_id="+user)
+			super := strings.Split(fs[2], ",")
+			if match != nil && match[2] == user && slices.Contains(super, "user_id="+user) {
+				switch match[1] {
+				case "mount":
+					m.Owned = m.ReadOnly
+				case "write":
+					m.Owned = slices.Contains(options, "rw") && !slices.Contains(options, "ro") &&
+						slices.Contains(super, "rw") && !slices.Contains(super, "ro")
+				}
+			}
 		}
 		records = append(records, m)
 	}

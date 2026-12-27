@@ -78,6 +78,12 @@ func (s *workerState) dispatch(action string, args []string) error {
 			if action == "due" && (j.Minutes == 0 || time.Now().Unix()-j.Last < int64(j.Minutes)*60) {
 				continue
 			}
+			if err := checkWritableConflict(j.Account); err != nil {
+				if action == "due" {
+					continue // Leave this job due and run unrelated accounts.
+				}
+				return err
+			}
 			if err := s.runMapping(j, false); err != nil || s.stopBatch {
 				return err
 			}
@@ -92,6 +98,9 @@ func (s *workerState) dispatch(action string, args []string) error {
 		}
 		manual := &mapping{ID: "manual", Local: args[1], Mode: args[0]}
 		if err := decodeStrict([]byte(args[3]), &manual.Account); err != nil {
+			return err
+		}
+		if err := checkWritableConflict(manual.Account); err != nil {
 			return err
 		}
 		started := time.Now()
@@ -138,6 +147,11 @@ func (s *workerState) dispatch(action string, args []string) error {
 				notify("Preview and run successfully before resuming.")
 				return nil
 			}
+			if action == "resume" && j.Mode == "Backup" && j.Minutes > 0 {
+				if err := checkWritableConflict(j.Account); err != nil {
+					return err
+				}
+			}
 			j.Paused = action == "pause"
 		}
 		if err := s.save(); err != nil {
@@ -158,6 +172,13 @@ func (s *workerState) applyReview(action, raw string) error {
 	draft, current, err := s.draft(action, raw)
 	if err != nil {
 		return err
+	}
+	// A newly scheduled Backup could overwrite cloud edits on the first
+	// timer tick after unmount. Require a deliberate schedule change later.
+	if action != "settings" || draft.Mode != current.Mode || (draft.Mode == "Backup" && draft.Minutes > 0 && !draft.Paused) {
+		if err := checkWritableConflict(draft.Account); err != nil {
+			return err
+		}
 	}
 	if action == "retry" {
 		return s.runMapping(current, true)

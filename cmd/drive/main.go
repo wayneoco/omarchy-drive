@@ -62,7 +62,7 @@ func request(args []string) (any, error) {
 	}
 	action, args := args[0], args[1:]
 	switch action {
-	case "mounts", "mount", "open-mount", "unmount":
+	case "mounts", "mount", "mount-write", "recover-mount", "open-mount", "unmount":
 		return mountRequest(action, args)
 	case "state":
 		return readState()
@@ -208,10 +208,15 @@ func remoteQuery(action string, args []string) (any, error) {
 		if len(args) != 2 || !validRemotePath(args[1]) {
 			return nil, errors.New("Invalid folder name")
 		}
-		if err := exec.CommandContext(ctx, "rclone", append(cmd, "mkdir", prefix+args[1])...).Run(); err != nil {
-			return nil, errors.New("Cannot create remote folder. Check the name and permissions.")
-		}
-		return nil, nil
+		return nil, withDriveLock(func() error {
+			if err := checkWritableConflict(account); err != nil {
+				return err
+			}
+			if err := exec.CommandContext(ctx, "rclone", append(cmd, "mkdir", prefix+args[1])...).Run(); err != nil {
+				return errors.New("Cannot create remote folder. Check the name and permissions.")
+			}
+			return nil
+		})
 	}
 	if len(args) != 3 || args[1] != "" && !validRemotePath(args[1]) {
 		return nil, errors.New("Invalid remote folder")

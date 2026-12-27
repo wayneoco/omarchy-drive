@@ -8,8 +8,8 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 systemctl --user show --property=Version --value >/dev/null
 sandbox=$(mktemp -d /tmp/drive-mount.XXXXXXXX)
 cleanup() {
-  if [[ ! -r /proc/self/mountinfo ]] || grep -Fq "$sandbox/" /proc/self/mountinfo; then
-    echo "Mount still present. Inspect $sandbox before removing anything." >&2
+  if [[ ! -r /proc/self/mountinfo ]] || grep -Fq "$sandbox/" /proc/self/mountinfo || [[ -e $sandbox/retain ]]; then
+    echo "Check mounts and cached writes in $sandbox before removing anything." >&2
     return 1
   fi
   rm -rf -- "$sandbox"
@@ -48,3 +48,42 @@ rpc unmount "$path" "$token" | jq -e '.error'
 rpc unmount "$HOME/Moved/Test Drive" "$token" | jq -e '. == null'
 [[ ! -e $HOME/Moved/Test\ Drive/sample.txt && -f $sandbox/source/sample.txt ]]
 echo 'Read-only FUSE mount checks passed.'
+
+# Replace the damaged fixture state, not the user's data. Never discard a
+# writable fixture while a mount or recovery obligation may still exist.
+unset RCLONE_CONFIG
+mv "$HOME/.local/state/omarchy-drive/state.json" "$sandbox/broken.json"
+"$worker" init
+touch "$sandbox/retain"
+rpc mount-write "$account" '' 4 1 | jq -e '. == null'
+token=$(rpc mounts | jq -er '.[0] | select(.writable and .problem == "" and .cacheMax == 4 and .reserve == 1) | .token')
+mountpoint -q "$path"
+if ./uninstall.sh --check > "$sandbox/check" 2>&1; then exit 1; fi
+grep -q 'Unmount Drive accounts' "$sandbox/check"
+printf 'pending edit\n' > "$path/edit.txt"
+rpc mounts | jq -e '.[0].pending > 0'
+rpc unmount "$path" "$token" | jq -e '.error | contains("pending")'
+# Simulate an external detach before write-back. Never do this on a real mount.
+fusermount3 -u -- "$path"
+[[ ! -e $sandbox/source/edit.txt ]]
+rpc mounts | jq -e '.[0].recovery'
+rpc mount-write "$account" '' 4 1 | jq -e '.error'
+rpc recover-mount "$account" stale 4 1 | jq -e '.error'
+config="$XDG_CONFIG_HOME/rclone/rclone.conf"
+cp "$config" "$sandbox/original"
+printf '[Test Drive]\ntype = alias\nremote = %s/other\n' "$sandbox" > "$config"
+rpc recover-mount "$account" "$token" 4 1 | jq -e '.error | contains("configuration changed")'
+cp "$sandbox/original" "$config"
+rpc recover-mount "$account" "$token" 4 1 | jq -e '. == null'
+new=$(rpc mounts | jq -er '.[0] | select(.writable) | .token')
+[[ $new != "$token" ]]
+rpc unmount "$path" "$token" | jq -e '.error'
+for ((i=0; i<30; i++)); do
+  if [[ -f $sandbox/source/edit.txt ]] && rpc mounts | jq -e '.[0] | .pending == 0 and .uploading == 0 and .problem == ""'; then break; fi
+  sleep 1
+done
+cmp "$sandbox/source/edit.txt" <(printf 'pending edit\n')
+rpc unmount "$path" "$new" | jq -e '. == null'
+rpc mounts | jq -e '.[0] | .status == "available" and .recovery == false and .cacheMax == 4'
+rm "$sandbox/retain"
+echo 'Writable FUSE mount and cached edit recovery checks passed.'

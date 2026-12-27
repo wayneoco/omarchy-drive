@@ -4,7 +4,7 @@
 [![Latest release](https://img.shields.io/github/v/release/wayneoco/omarchy-drive)](https://github.com/wayneoco/omarchy-drive/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Browse cloud files, mount accounts read-only, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses QML and Quickshell for the dashboard and dialogs, a Go worker for sync management, and rclone for file transfers. It is not an official Omarchy or rclone project.
+Browse cloud files, mount accounts read-only or with explicit write access, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses QML and Quickshell for the dashboard and dialogs, a Go worker for sync management, and rclone for file transfers. It is not an official Omarchy or rclone project.
 
 <img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing Mounts, the preferences gear, storage usage, transfer controls and folder sync schedules">
 
@@ -78,11 +78,31 @@ Click **Switch** under the dashboard title to choose a configured remote. The wi
 
 [Preview the Mounts dialog](mounts.png)
 
-Each mount runs in its own transient systemd user service. It is not enabled at login. It can outlive the dashboard or a desktop logout if your user manager keeps running. Drive does not enable a disk VFS cache or share access with other users. Bandwidth preferences apply at mount time; remount to pick up changes. Existing sync jobs keep their own schedules and can change what you see through the read-only view.
+Each mount runs in its own transient systemd user service. It is not enabled at login. It can outlive the dashboard or a desktop logout if your user manager keeps running. Read-only mounts do not use a disk VFS cache. Neither mode shares mount access with other users. Bandwidth preferences apply at mount time; remount to pick up changes. Existing sync jobs keep their own schedules and can change what you see through the read-only view.
 
 - Use a file-based rclone configuration accessible to your user service without interactive prompts. Environment-based backend overrides are not supported. Unmount before changing a remote’s configuration or name. Never point the remote back at the mount folder.
 - Use an empty, non-symlink directory owned by you. Drive rejects group- or world-writable mount directories and mount locations overlapping a synced folder. Keep mapped folders, one-time transfers and restore destinations outside Drive mounts. Do not rename or move the mount folder while mounted.
 - If a mount fails, check FUSE access and the service journal shown in the error. If you remove a remote from rclone, use **Refresh** to find its existing mount and unmount it. Mount and unmount when transfers are idle. Unmount all Drive accounts before updating or uninstalling the plugin.
+
+## Mount with write access
+
+**Mount** stays read-only. Choose **Write…** in **Drive → Mounts** only if you want file-manager edits to change the whole remote. This requires rclone 1.76 or newer in the 1.x series and a private user runtime directory at `/run/user/<uid>`. There is no automatic mounting or recovery at login.
+
+**Edits, renames and deletes affect the cloud directly.** They bypass Drive’s preview, version history and deletion limits. Deletions and renames may take effect immediately. Keep an independent backup. Don’t use another client, another remote pointing at the same storage, or another machine to edit these files concurrently.
+
+1. Pause any scheduled **Backup** mappings for this account first. Review the account and cache settings, then confirm **Mount writable**. Writable access is not remembered as a default.
+2. Save and close your files. In **Mounts**, choose **Refresh** for a snapshot of pending uploads, active uploads and cached bytes. A successful save in your editor does **not** mean the cloud has received the file.
+3. Wait until both upload counts reach zero, close terminals in the folder, then choose **Unmount**. Drive rechecks the upload queue through a private local socket, refuses a busy or unverifiable mount and checks the cache after the service stops. Never force-detach it or shut down with uploads pending.
+
+While a writable session is open or awaiting recovery, Drive skips that remote’s scheduled jobs and blocks manual transfers and remote recovery operations against it. Other accounts can still sync. After clean unmount, overdue jobs may run on the next timer tick. **Compare local files with cloud edits before resuming Backup** or running a manual Backup or Mirror: an older local file can replace your edit.
+
+### Cache and interrupted writes
+
+Drive uses rclone’s `writes` cache under `~/.local/state/omarchy-drive/write-cache/`, with a private directory per remote name. The initial cache size target is 5 GiB and the free-space reserve is 2 GiB. Choose 1–1024 GiB for each; Drive remembers the last values for that account. These are eviction targets, not hard quotas. Open files, pending writes and the interval between cache checks can cause temporary overruns. Cached content can remain on disk after unmount and is **not encrypted by Drive**.
+
+- If an upload fails, leave the mount attached, check connectivity and available space, then refresh. Avoid editing or removing the cache. An empty queue does not prove a folder is current or another client has not changed a file.
+- If the service exits unexpectedly, **Refresh → Recover…** offers to reopen the original cache and retry pending uploads. An interrupted start may also require this step. Confirm only after checking the original account, backend and configuration. Drive checks the configuration path and a fingerprint of redacted remote settings, not the underlying credentials. Never reuse or repoint a remote name.
+- If the original configuration is unavailable or cache metadata is inconsistent, preserve the entire cache and `session.json`. Restore the original configuration or seek help before continuing. Do not edit the marker, delete the cache, downgrade, or run another rclone process against it. Recovery cannot guarantee edits that were never flushed to disk.
 
 ## Dashboard
 
@@ -173,7 +193,7 @@ ruby tests/release.rb
 ```
 
 - **Worker:** install rclone so the integration tests run rather than skip. They use temporary local aliases, not cloud accounts. The Go race detector needs a supported platform and C compiler.
-- **Mounts:** `./test_mount.sh --local-alias` is an optional real FUSE test for a desktop with systemd user services, not a CI requirement. It uses a temporary home, configuration and local source. It verifies read-only access, busy and stale unmount rejection, the uninstall guard and recovery after a renamed parent. Run it without other Drive operations in progress.
+- **Mounts:** `./test_mount.sh --local-alias` is an optional real FUSE test for a desktop with systemd user services, not a CI requirement. It uses a temporary home, configuration and local source. It verifies read-only access, busy and stale unmount rejection, the uninstall guard and recovery after a renamed parent. It also writes a disposable file, tests pending-upload rejection and simulates an external detach to verify recovery and refusal of a repointed alias. Run it without other Drive operations in progress.
 - **Installer:** both modes build the real Go worker in a disposable home and simulate desktop changes. The portable mode substitutes Arch package tools and a minimal manifest check. On Omarchy, also run `./test_install.sh` without `--portable` to use the installed package tools and real plugin validator. Both modes check that upgrades and removal preserve mappings, history and bisync listings.
 - **Dialogs:** `test_ui.sh` uses Qt 6 Quick Test offscreen. Set `QMLTESTRUNNER` to the absolute path of the Qt 6 runner if it is not `/usr/lib/qt6/bin/qmltestrunner`. The tests load the plugin’s QML pages with stand-ins for shell controls and worker responses. They check navigation, review and confirmation behaviour, not exact theme appearance. For visual checks on Omarchy, use `omarchy agent look plugin "$PWD/community.omarchy-drive"` and inspect the dialogs in the shell.
 

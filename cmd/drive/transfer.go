@@ -90,6 +90,9 @@ func preview(action string, args ...string) (string, error) {
 		if err != nil {
 			return err
 		}
+		if err := checkWritableConflict(j.Account); err != nil {
+			return err
+		}
 		if _, err := require(j.Account); err != nil {
 			return err
 		}
