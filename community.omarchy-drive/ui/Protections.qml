@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import qs.Ui as Ui
+import qs.Commons as Commons
 
 Item {
   id: root
@@ -47,7 +49,7 @@ Item {
           text: "Folder protections"
           color: root.app.fg
           font.bold: true
-          font.pixelSize: 19
+          font.pixelSize: Commons.Style.space(19)
           wrapMode: Text.Wrap
         }
 
@@ -73,11 +75,15 @@ Item {
           clip: true
           background: Rectangle {
             color: root.app.surface
+            radius: Commons.Style.cornerRadius
             border.color: editor.activeFocus ? root.app.accent : root.app.muted
           }
 
           TextArea {
             id: editor
+            color: root.app.fg
+            background: null
+            padding: 10
             Accessible.name: exclusionsLabel.text
             focus: true
             onActiveFocusChanged: if (activeFocus) form.ScrollBar.vertical.position = 0
@@ -111,8 +117,13 @@ Item {
             color: root.app.fg
             font.bold: true
           }
-          Switch {
+          Ui.ToggleSwitch {
             id: keep
+            activeFocusOnTab: true
+            hasCursor: activeFocus
+            onToggled: checked = !checked
+            Keys.onSpacePressed: toggled()
+            Keys.onReturnPressed: toggled()
             Accessible.name: historyLabel.text
             checked: root.job.versions ?? root.creating
           }
@@ -126,12 +137,14 @@ Item {
           wrapMode: Text.WordWrap
         }
 
-        Button {
+        DriveButton {
           id: locations
-          flat: true
-          checkable: true
+          quiet: true
+          iconText: checked ? "" : ""
+          property bool checked: false
+          onClicked: checked = !checked
           text: checked ? "Hide version locations" : "Show version locations"
-          onVisualFocusChanged: if (visualFocus) form.showLocations()
+          onActiveFocusChanged: if (activeFocus) form.showLocations()
         }
 
         TextArea {
@@ -156,9 +169,10 @@ Item {
       }
     }
 
-    Button {
+    DriveButton {
       Layout.alignment: Qt.AlignRight
-      highlighted: true
+      primary: true
+      iconText: "󰈈"
       text: "Preview changes"
       onClicked: root.chosen(root.exclusions(), keep.checked)
     }

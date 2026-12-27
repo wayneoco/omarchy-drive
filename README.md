@@ -35,7 +35,7 @@ Authentication stays with rclone. See [Accounts](#accounts) for switching remote
 
 ## Installation
 
-The UI is in English. Dialogs use the Omarchy palette when opened. The installer builds the worker locally with Go and may download the pinned `golang.org/x/text` module for Unicode folder comparisons. No Python, PyGObject or GTK packages are required by Drive.
+The UI is in English. Drive opens its dialogs in the Omarchy shell and uses the shell’s theme, buttons, dropdowns, switches and text fields. The installer builds the worker locally with Go and may download the pinned `golang.org/x/text` module for Unicode folder comparisons. No Python, PyGObject or GTK packages are required by Drive.
 
 From the repository root, run this as your normal user in an Omarchy desktop session, **without sudo**:
 

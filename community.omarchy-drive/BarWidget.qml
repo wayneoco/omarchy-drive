@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
-import qs.Commons as Commons
+import "ui" as Drive
 import qs.Ui
 
 BarWidget {
@@ -37,10 +37,20 @@ BarWidget {
       Quickshell.execDetached([folder + "drive", "all", accountKey])
       return
     }
-    Quickshell.execDetached(["env", "QT_QUICK_CONTROLS_STYLE=Basic",
-      "DRIVE_ACTION=" + key, "DRIVE_JOB=" + (jobId || ""), "DRIVE_ACCOUNT=" + accountKey,
-      "DRIVE_BG=" + Commons.Color.background, "DRIVE_FG=" + Commons.Color.foreground,
-      "DRIVE_ACCENT=" + Commons.Color.accent, "qs", "-p", folder + "ui/shell.qml"])
+    if (dialog.active) return
+    dialog.request = {action: key, jobId: jobId || "", account: info.account || null}
+    dialog.active = true
+  }
+  LazyLoader {
+    id: dialog
+    property var request
+    component: Component {
+      Drive.DriveDialog {
+        request: dialog.request
+        executable: root.folder + "drive"
+        onDismissed: dialog.active = false
+      }
+    }
   }
   onPopupOpenChanged: if (popupOpen) refresh()
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
