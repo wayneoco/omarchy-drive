@@ -178,6 +178,13 @@ func (s *workerState) applyReview(action, raw string) error {
 	if err != nil {
 		return err
 	}
+	// A mode change runs immediately. Reject an unsafe execution environment
+	// before replacing the baseline or changing the timer, not just at transfer.
+	if action == "settings" && draft.Mode != current.Mode {
+		if err := checkRcloneEnv(); err != nil {
+			return err
+		}
+	}
 	// A newly scheduled Backup could overwrite cloud edits on the first
 	// timer tick after unmount. Require a deliberate schedule change later.
 	if action != "settings" || draft.Mode != current.Mode || (draft.Mode == "Backup" && draft.Minutes > 0 && !draft.Paused) {

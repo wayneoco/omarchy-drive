@@ -205,6 +205,12 @@ grep -q 'rclone config' output
 printf '[fixture]\ntype = alias\nremote = %s\n' "$sandbox" > "$RCLONE_CONFIG"
 TEST_SYSTEMD=253 reject --check
 grep -q 'systemd 254' output
+RCLONE_DELETE_EXCLUDED=true reject --check
+grep -q 'unsupported RCLONE_' output
+RCLONE_CONFIG_PRIVATE_TOKEN=secret-fixture reject
+grep -q 'unsupported RCLONE_' output
+if grep -Eq 'PRIVATE_TOKEN|secret-fixture' output; then exit 1; fi
+RCLONE_BWLIMIT=1M run --check
 run --check
 [[ ! -e $plugin && ! -e $state && ! -e $HOME/placed ]]
 if $bundle; then

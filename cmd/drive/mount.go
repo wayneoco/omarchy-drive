@@ -382,9 +382,6 @@ func serveMount(args []string) error {
 	if !a.valid() || !mountNameOK(a.Name) {
 		return errors.New("Invalid mount account.")
 	}
-	if err := checkMountEnv(); err != nil {
-		return err
-	}
 	if !filepath.IsAbs(os.Getenv("RCLONE_CONFIG")) {
 		return errors.New("Missing rclone configuration path.")
 	}
@@ -431,23 +428,8 @@ func serveMount(args []string) error {
 
 // A transient unit can inherit a different environment from the desktop.
 // Use the exact file rclone resolved and refuse implicit backend overrides.
-func checkMountEnv() error {
-	for _, pair := range os.Environ() {
-		key, val, _ := strings.Cut(pair, "=")
-		if val == "" || !strings.HasPrefix(key, "RCLONE_") {
-			continue
-		}
-		switch key {
-		case "RCLONE_CONFIG", "RCLONE_CONFIG_PASS", "RCLONE_PASSWORD_COMMAND", "RCLONE_BWLIMIT":
-		default:
-			return errors.New("Mounts require file-based rclone settings. Remove rclone environment overrides first.")
-		}
-	}
-	return nil
-}
-
 func mountConfigPath() (string, error) {
-	if err := checkMountEnv(); err != nil {
+	if err := checkRcloneEnv(); err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

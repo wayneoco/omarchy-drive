@@ -31,6 +31,12 @@ The installer checks the applicable packages and minimum versions, `jq`, `flock`
 
 Authentication stays with rclone. See [Accounts](#accounts) for switching remotes and how Drive keeps each folder linked to its account.
 
+### Check rclone environment settings
+
+Use file-based remotes. Drive accepts `RCLONE_CONFIG`, `RCLONE_CONFIG_PASS`, `RCLONE_PASSWORD_COMMAND` and `RCLONE_BWLIMIT`. Other nonempty `RCLONE_` overrides can change the selected remote, filters, link handling or deletion behavior. The installer and worker refuse them rather than silently running a different operation. This also applies to settings inherited by the desktop and systemd user manager, not just your terminal.
+
+If Drive refuses an operation, check **variable names only** with `compgen -e | grep '^RCLONE_'` in Bash and `systemctl --user show-environment | cut -d= -f1 | grep '^RCLONE_'` for the user manager. Do not share values. Preserve any needed account configuration and filters before changing the environment. Recheck the selected account and preview affected mappings before resuming paused schedules. Local version recovery and unmounting remain available.
+
 ## Installation
 
 The UI is in English. Drive opens its dialogs in the Omarchy shell and uses the shell’s theme, buttons, dropdowns, switches and text fields. No Python, PyGObject or GTK packages are required. Choose **one** of the following installation methods. Both use the same transfer lock, state checks and rollback handling.

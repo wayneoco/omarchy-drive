@@ -54,6 +54,14 @@ else
   go_version=$(go env GOVERSION) || fail 'Go 1.23 or later is required for source installs.'
   [[ $(vercmp "${go_version#go}" 1.23) -ge 0 ]] || fail 'Go 1.23 or later is required.'
 fi
+# Match checkRcloneEnv before running rclone or changing any installed files.
+for key in "${!RCLONE_@}"; do
+  [[ -n ${!key} ]] || continue
+  case $key in
+    RCLONE_CONFIG|RCLONE_CONFIG_PASS|RCLONE_PASSWORD_COMMAND|RCLONE_BWLIMIT) ;;
+    *) fail 'Drive requires file-based rclone settings. Remove unsupported RCLONE_ overrides before retrying.' ;;
+  esac
+done
 rclone_info=$(rclone version)
 version=${rclone_info%%$'\n'*}
 [[ $(vercmp "${version#rclone v}" 1.76.0) -ge 0 ]] || fail 'rclone 1.76.0 or later is required for safe version recovery.'
