@@ -26,7 +26,7 @@ Browse cloud files, mount accounts and schedule folder transfers from the Omarch
 
 | I want to… | Use |
 | --- | --- |
-| Copy a file or folder once | [Upload or Browse Drive](docs/synchronization.md#dashboard) |
+| Copy a file or folder once | [Upload or Download](docs/synchronization.md#dashboard) |
 | Update a local or cloud copy on a schedule | [Backup, Download or Two-way](docs/synchronization.md#sync-modes-and-schedules) |
 | Browse a remote in my file manager without syncing it first | [Mount read-only](docs/mounting.md#mount-an-account-read-only) |
 | Edit files directly on a remote | [Write access and pending uploads](docs/mounting.md#mount-with-write-access) — requires rclone 1.76+ in the 1.x series |

@@ -17,7 +17,7 @@ Item {
   property bool creating: false
   readonly property bool creatingFolder: creating
   readonly property bool wide: true
-  readonly property string heading: creating ? "Create a folder" : files ? "Browse Drive" : "Choose a Drive folder"
+  readonly property string heading: creating ? "Create a folder" : files ? "Download" : "Choose a Drive folder"
   readonly property string glyph: "󰉋"
   readonly property string actionLabel: creating ? "Create" : files ? "Download" : "Use this folder"
   readonly property bool canSubmit: creating ? validName(part) : entries !== null && (files ? !!selected : app.requestAction !== "add" || path !== "")

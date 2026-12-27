@@ -12,7 +12,7 @@ The dashboard shows account storage where supported (including other Google serv
 
 Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When entering a new folder name, **Back** returns to the current listing without creating anything. Earlier steps keep their selections while you go back. **Cancel** exits the workflow. In the Drive browser, **Up** goes to the parent directory, not the previous dialog. Going back does not undo folders you already created.
 
-- Upload or Browse Drive: choose one file or folder. Search within the current Drive folder and double-click a subfolder or click its **›** button to enter it. The listing refreshes in place; Cancel closes the browser even while a folder loads. Select a folder and press Download to copy it. Existing destination names are skipped, not updated. **New folder** asks for a name. **Create** makes a real remote folder immediately.
+- **Upload** or **Download** copies one file or folder once. **Download** browses the entire selected account, not just synced folders. It doesn’t require a [mount](mounting.md) or change your sync settings. Search within the current Drive folder and double-click a subfolder or click its **›** button to enter it. The listing refreshes in place; Cancel closes the browser even while a folder loads. Select a folder and press Download to copy it. Existing destination names are skipped, not updated. **New folder** asks for a name. **Create** makes a real remote folder immediately.
 
 ## Sync modes and schedules
 

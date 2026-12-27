@@ -568,11 +568,11 @@ Item {
 
     function test_backOutOfFolderCreation() {
       open("download")
-      compare(stack.currentItem.heading, "Browse Drive")
+      compare(stack.currentItem.heading, "Download")
       press("New folder")
       compare(stack.currentItem.heading, "Create a folder")
       press("Back")
-      compare(stack.currentItem.heading, "Browse Drive")
+      compare(stack.currentItem.heading, "Download")
       compare(stack.depth, 1)
       compare(actions(), "state,list")
     }
