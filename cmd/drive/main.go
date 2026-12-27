@@ -41,7 +41,11 @@ func main() {
 	}
 	if err := worker(args[0], args[1:]...); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		notify("Drive operation stopped. Check the user journal.")
+		if errors.Is(err, errSharedTimer) {
+			notify(errSharedTimer.Error())
+		} else {
+			notify("Drive operation stopped. Check the user journal.")
+		}
 		os.Exit(1)
 	}
 }

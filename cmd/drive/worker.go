@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,24 @@ func setTimer(enabled bool) error {
 		action = "enable"
 	}
 	return exec.Command("systemctl", "--user", action, "--now", "omarchy-drive.timer").Run()
+}
+
+var errSharedTimer = errors.New("Cannot confirm the shared sync timer is enabled and active. Review schedules on all accounts and run ./install.sh --doctor before retrying.")
+
+// Uninstall preserves schedules but disables their shared timer. Adding a
+// schedule must never restart older jobs, even on a different account.
+func (s *workerState) checkNewSchedule(draft mapping, current *mapping) error {
+	if draft.Minutes == 0 || (current != nil && current.Minutes != 0) || !s.scheduled() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, check := range []string{"is-enabled", "is-active"} {
+		if exec.CommandContext(ctx, "systemctl", "--user", check, "--quiet", "omarchy-drive.timer").Run() != nil {
+			return errSharedTimer
+		}
+	}
+	return nil
 }
 
 func worker(action string, args ...string) error {
@@ -206,6 +225,10 @@ func (s *workerState) applyReview(action, raw string) error {
 			return err
 		}
 	}
+	if err := s.checkNewSchedule(draft, current); err != nil {
+		return err
+	}
+	enable := draft.Minutes != 0 && !s.scheduled()
 	var original mapping
 	if current == nil {
 		current = &draft
@@ -216,7 +239,6 @@ func (s *workerState) applyReview(action, raw string) error {
 	}
 	// Do not publish a changed mode or reset a baseline until systemd has
 	// accepted the timer change. The worker lock excludes concurrent ticks.
-	enable := draft.Minutes != 0 && original.Minutes == 0
 	disable := action == "settings" && original.Minutes != 0 && !s.scheduled()
 	if enable || disable {
 		if err := setTimer(enable); err != nil {

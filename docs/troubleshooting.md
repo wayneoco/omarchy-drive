@@ -35,6 +35,8 @@ A scheduled check or a **Sync now** batch that encounters an interruption record
 
 ## A scheduled folder is not updating
 
+**Cannot confirm the shared sync timer is enabled and active:** Drive will not restart existing schedules just to add a new one. Run `./install.sh --doctor` and review schedules across all accounts, including paused folders. Follow the [reinstallation guidance](installation.md#uninstall) before starting the timer, or choose Manual to leave it off.
+
 If changing a schedule fails, check the saved mode and schedule before retrying. A failed timer command leaves the previous mapping in place and does not start the reviewed transfer. The user manager may have applied part of the timer change. Run `./install.sh --doctor` and check the timer before assuming the old schedule is still running.
 
 1. Open the folder in Drive. Check the schedule, the last successful transfer and whether the mapping is paused. **Waiting for files** is normal for a new empty Two-way mapping.
