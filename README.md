@@ -1,7 +1,7 @@
 # Omarchy Drive
 
 [![CI](https://github.com/wayneoco/omarchy-drive/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/wayneoco/omarchy-drive/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/wayneoco/omarchy-drive)](https://github.com/wayneoco/omarchy-drive/releases/latest)
+[![Latest release](docs/images/latest-release.svg)](https://github.com/wayneoco/omarchy-drive/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Browse cloud files, mount accounts and schedule folder transfers from the Omarchy bar. Drive uses your existing rclone connections and keeps each synced folder linked to its original account.
