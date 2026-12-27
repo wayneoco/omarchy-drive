@@ -276,7 +276,6 @@ Scope {
       palette.buttonText: app.fg
       palette.highlight: app.accent
       palette.highlightedText: app.bg
-      palette.placeholderText: app.muted
       palette.mid: app.muted
       palette.light: app.surface
       palette.dark: app.surface

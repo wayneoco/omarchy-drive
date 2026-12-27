@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Integration test: use a disposable HOME and stub every desktop/session mutation.
 set -euo pipefail
+if (( $# > 1 )) || [[ $# == 1 && $1 != --portable ]]; then
+  echo 'Usage: ./test_install.sh [--portable]' >&2
+  exit 2
+fi
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
+# Environment-defined remotes override a disposable rclone.conf.
+for key in "${!RCLONE_@}"; do unset "$key"; done
 export HOME="$sandbox/test home" PATH="$sandbox/bin:$PATH" RCLONE_CONFIG="$sandbox/rclone.conf"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" GOPATH="$HOME/go" GOCACHE="$HOME/.cache/go-build"
 # Go's default read-only module cache would prevent unprivileged sandbox cleanup.
@@ -37,14 +43,42 @@ case "$*" in
   *) exit 1 ;;
 esac
 SH
+if [[ ${1:-} == --portable ]]; then
+  # Hosted Linux runners lack Arch's package tools and Omarchy's validator.
+  cat > bin/pacman <<'SH'
+#!/usr/bin/env bash
+[[ $* == '-Q omarchy quickshell qt6-declarative go rclone systemd libnotify' && ${TEST_MISSING_PACKAGE:-} != yes ]]
+SH
+  cat > bin/vercmp <<'SH'
+#!/usr/bin/env bash
+# Only compare the upstream tool versions queried by install.sh.
+if [[ $1 == "$2" ]]; then echo 0
+elif printf '%s\n' "$1" "$2" | sort -VC; then echo -1
+else echo 1
+fi
+SH
+  cat > bin/omarchy-plugin-validate <<'SH'
+#!/usr/bin/env bash
+jq -e '.schemaVersion == 1 and .id == "community.omarchy-drive" and .entryPoints.barWidget == "BarWidget.qml"' "$1/manifest.json" >/dev/null &&
+  test -f "$1/BarWidget.qml"
+SH
+  # Presence checks only: never launch a desktop process or transient unit.
+  for cmd in qs notify-send systemd-run; do
+    printf '#!/usr/bin/env bash\nexit 1\n' > "bin/$cmd"
+  done
+fi
 chmod +x bin/*
 script="$repo/install.sh"
 plugin="$HOME/.config/omarchy/plugins/community.omarchy-drive"
 state="$HOME/.local/state/omarchy-drive"
 units="$HOME/.config/systemd/user"
-run() { "$script" "$@" </dev/null >output 2>&1; }
-reject() { if run "$@"; then echo 'Unexpected success' >&2; exit 1; fi; }
+run() { "$script" "$@" </dev/null >output 2>&1 || { tail -n 20 output >&2; return 1; }; }
+reject() { if run "$@" 2>/dev/null; then echo 'Unexpected success' >&2; exit 1; fi; }
 
+if [[ ${1:-} == --portable ]]; then
+  TEST_MISSING_PACKAGE=yes reject --check
+  grep -q 'missing packages' output
+fi
 cat > bin/go <<'SH'
 #!/usr/bin/env bash
 [[ $* == 'env GOVERSION' ]] && echo go1.22.9
@@ -71,8 +105,19 @@ for asset in "$repo/community.omarchy-drive"/{*.qml,ui/*.qml,i18n/*.json}; do
   cmp "$asset" "$plugin/${asset#"$repo/community.omarchy-drive/"}"
 done
 cp "$plugin/drive" expected-drive
-printf '{"jobs":[],"history":[],"account":{"name":"fixture","type":"alias"}}\n' > "$state/state.json"
-cp "$state/state.json" expected
+mkdir "$HOME/Documents" "$state/baseline"
+jq -n --arg local "$HOME/Documents" --argjson identity "$(stat -c '[%d,%i]' "$HOME/Documents")" '
+  {name:"fixture", type:"alias"} as $account |
+  {account:$account, history:[[1700000000,"Documents",true,"docs","fixture"]],
+   jobs:[{id:"docs", account:$account, local:$local, remote:"docs", identity:$identity,
+          mode:"Two-way", minutes:15, last:1700000000, paused:true, ready:true, baseline:"baseline"}]}' > expected
+cp expected "$state/state.json"
+printf 'saved bisync listing\n' > expected-listing
+cp expected-listing "$state/baseline/docs.path1.lst"
+check_preserved() {
+  cmp expected "$state/state.json"
+  cmp expected-listing "$state/baseline/docs.path1.lst"
+}
 printf '# older release\n' >> "$plugin/drive"
 # Refuse both paths before prompting, creating backups or changing the installation.
 exec 8>>"$state/lock"
@@ -87,7 +132,7 @@ TEST_START_TRANSFER=yes reject
 grep -q 'transfer is running' output
 flock -u 8
 exec 8>&-
-cmp expected "$state/state.json"
+check_preserved
 jq '.active = "interrupted"' expected > "$state/state.json"
 reject --check
 grep -q 'interrupted transfer' output
@@ -98,7 +143,7 @@ cp expected "$state/state.json"
 grep -aFq 'older release' "$plugin/drive"
 if compgen -G "$state/before-update.*" >/dev/null; then exit 1; fi
 run
-cmp expected "$state/state.json"
+check_preserved
 cmp expected-drive "$plugin/drive"
 grep -aFq 'older release' "$state"/before-update.*/community.omarchy-drive/drive
 
@@ -124,7 +169,7 @@ cp previous.service "$units/omarchy-drive.service"
 run --check
 cmp previous.service "$units/omarchy-drive.service"
 run
-cmp expected "$state/state.json"
+check_preserved
 cmp expected-drive "$plugin/drive"
 cmp "$repo/omarchy-drive.service" "$units/omarchy-drive.service"
 if compgen -G "$plugin/*.py" || compgen -G "$plugin/*.css"; then exit 1; fi
@@ -140,7 +185,7 @@ rm "${plugin%/*}/legacy.drive/drive"
 cp "$state"/before-update.*/community.omarchy-drive/drive.py "${plugin%/*}/legacy.drive/drive.py"
 reject
 grep -q 'Another Drive installation' output
-cmp expected "$state/state.json"
+check_preserved
 echo 'Installer checks passed.'
 
 script="$repo/uninstall.sh"
@@ -172,7 +217,7 @@ run --yes
 [[ ! -e $plugin && -f $HOME/stopped && -f $HOME/reloaded ]]
 [[ ! -e $units/omarchy-drive.timer && ! -e $units/omarchy-drive.service ]]
 [[ -f $state/versions/saved && -f $units/unrelated.service ]]
-cmp expected "$state/state.json"
+check_preserved
 cmp expected-config "$RCLONE_CONFIG"
 run --yes
 grep -q 'Nothing to remove' output
