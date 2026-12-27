@@ -1,0 +1,7 @@
+[Unit]
+Description=Run due Omarchy Drive folder transfers
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.config/omarchy/plugins/community.omarchy-drive/drive.py due
+UMask=0077

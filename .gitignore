@@ -1,0 +1,17 @@
+# Local tooling and Python bytecode
+.pi/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Credentials, transfer logs and private sync state
+.env
+.env.*
+rclone.conf*
+*.log
+state.json
+state.tmp
+*.lst
+*.lst-*
+versions/

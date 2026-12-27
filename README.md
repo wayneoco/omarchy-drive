@@ -1,2 +1,97 @@
-# omarchy-drive
-Browse, transfer and sync files across rclone remotes from the Omarchy bar.
+# Omarchy Drive
+
+Browse cloud files, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses Quickshell for the dashboard, GTK for dialogs and rclone for file transfers. It is not an official Omarchy or rclone project.
+
+<img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing storage usage, transfer controls and folder sync schedules">
+
+## Requirements
+
+These are the earliest versions with the required features, not a fully tested compatibility matrix. Use current releases, especially for two-way sync.
+
+| Dependency | Minimum | Tested with | Required feature |
+| --- | --- | --- | --- |
+| Python | 3.9 | 3.14.10 | [`Path.is_relative_to()`](https://docs.python.org/3/library/pathlib.html#pathlib.PurePath.is_relative_to) for folder checks |
+| rclone | 1.68.0 | 1.76.0 | [`listremotes --json`](https://github.com/rclone/rclone/releases/tag/v1.68.0) and bisync options for conflicts and version history |
+| systemd | 254 | 262.2 | [`systemd-run --expand-environment=no`](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) and user timers |
+
+For the desktop dependencies below, the oldest compatible releases have not been established. Use the Omarchy-packaged versions together rather than installing standalone Quickshell or Qt builds.
+
+| Desktop dependency | Tested with | Purpose |
+| --- | --- | --- |
+| Omarchy | 4.6.3 | Shell plugin API, bar and theme integration |
+| Quickshell / Qt | 0.3.2 (Omarchy build `2b4501a`) / 6.12.1 | QML dashboard |
+| PyGObject / GTK 3 | 3.58.1 / 3.24.52 | Python `gi` bindings and dialogs; GTK 4 alone is not sufficient |
+| libnotify | 0.8.9 | `notify-send` for transfer notifications |
+
+The installer checks the packages above, the three feature minimums, `jq`, `flock` and a running systemd user session. To check your setup without installing anything, run `./install.sh --check`.
+
+## Installation
+
+The UI is in English. Dialogs use the Omarchy palette when available.
+
+From the repository root, run this as your normal user in an Omarchy desktop session, **without sudo**:
+
+```sh
+./install.sh
+```
+
+The script checks dependencies and configured remotes. If none exist, it offers to open `rclone config` in an interactive terminal. Authentication stays with rclone. The installer does not install system packages, start transfers or enable new schedules.
+
+It validates and installs `community.omarchy-drive` under `~/.config/omarchy/plugins/`, installs the two user units under `~/.config/systemd/user/`, initializes missing state, reloads systemd and the shell plugins, and adds Drive to the bar. Opening the popup queries storage for the selected account.
+
+Click the Drive icon to open the dashboard. Start with a disposable folder and review the preview before confirming. **Two-way sync can propagate deletions; it is not a substitute for an independent backup.**
+
+**Transfer safety:** Both `./install.sh` and `./install.sh --check` exit without interrupting a busy Drive worker. Wait for it to finish, then retry. The installer checks again before replacing files and holds the worker lock through deployment. It also refuses state marked as interrupted. The lock covers this plugin’s jobs, not unrelated rclone processes.
+
+**Updates:** Run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
+
+## Accounts
+
+Configure accounts in `rclone config`. Click **Switch** under the dashboard title to choose a configured remote. The widget remembers the selection. New installations prefer Google Drive (`gdrive:` if available), otherwise use **Select remote**. Legacy mappings stay pinned to `gdrive:` even if it is missing.
+
+- Browsing, manual transfers, new mappings and **Sync now** use the selected remote. Switching does not move files or reassign mappings. Scheduled jobs continue on their own remotes. Activity and bar warnings cover all remotes.
+- Each mapping saves the remote name and backend type, not credentials. Missing or changed backends pause affected jobs. Never repoint an existing name to a different account of the same type: rclone’s remote list does not identify that change. Use a new name and a fresh mapping. Do not map aliases of the same storage to overlapping folders. Local folders must not overlap even across accounts.
+- Backend support for quota, moves, writable directories and bisync varies. Unavailable quota does not prevent browsing. Try a disposable folder and check the preview before relying on a new backend. Make sure rclone sees the same configuration from your desktop and systemd user environment.
+
+## Dashboard
+
+The dashboard shows account storage where supported (including other Google services for Google Drive), remaining space, folder schedules, and sync status. Click any folder to open its settings. Scroll to reach additional mappings. **Activity → Latest log** opens the most recent transfer details.
+
+Use **← Back** or **Alt+Left** to return one step in a multi-step dialog. Previously submitted choices are restored unless you change an earlier answer. **Cancel** exits the workflow. In the Drive browser, the up arrow goes to the parent directory, not the previous dialog. Going back does not undo folders you already created.
+
+- Upload or Browse Drive: choose one file or folder. Search within the current Drive folder and double-click a subfolder to enter it. The listing refreshes in place; Cancel closes the browser even while a folder loads. Select a folder and press Download to copy it. Existing destination names are skipped, not updated. New folder creates a real Drive folder immediately.
+- Add folder: choose a mode, schedule, local directory and remote directory. Review the dry run before confirming. The first transfer runs immediately. Remote contents can change between preview and execution.
+- Backup and Download update changed files, including overwriting different destination copies. Neither deletes extras. Mirror is manual only and deletes Drive extras (rclone max-delete 10, not a transaction).
+- Two-way merges initially, preferring newer files for collisions. Later runs use numbered conflict copies. Scheduled and bulk runs stop before propagating file deletions; individually reviewed runs can propagate them in either direction within rclone’s 10% limit. Use dedicated folders with independent backups. Do not map removable/mounted folders, duplicate Drive names, or use another sync client on the same trees. Rclone skips symlinks by default.
+- **Waiting for files**: if neither side of a new two-way mapping has included files, scheduled runs check file counts without starting bisync, creating placeholder files, logging transfers, or sending completion notifications. Manual mappings check when run. The first files on one side start the initial merge; if files appear on both sides before an unattended run, the mapping pauses for **Select folder → Preview & run**. Resume after review. A failed listing is not treated as empty. Once initialised, an empty folder is treated as a possible deletion, never an instruction to reset history.
+- Click a folder: preview and run one folder, pause future runs, resume, or remove the mapping without deleting files. Choose **Edit sync** to change the mode or schedule. **Save schedule** does not run a transfer or reset sync history; the timer checks the new interval against the last run. For mode changes review the dry run before choosing **Apply & run**. Switching to Two-way starts a fresh merge, not a comparison with old listings. Mirror is always manual. Paused mappings stay paused after the reviewed run. Paths, remote, exclusions and versioning stay fixed; use a new mapping to change endpoints. **Sync now** runs enabled folders, including manual mappings except mirrors. Pausing does not cancel an active transfer. Busy requests are rejected rather than queued.
+- A user timer checks scheduled folders once per minute after setup. Jobs run only while the user service manager runs. Failures pause the mapping; review Activity and retry manually before resuming. If bisync requires a resync, back up both sides and reconcile differences before recreating the mapping. Do not blindly resync.
+- Private local state, bisync listings and logs: `~/.local/state/omarchy-drive/`. Activity shows the last 30 results and the most recent log. Removing a mapping does not erase historical state. Do not delete state while using the plugin.
+
+[Preview the folder, browser, protection and transfer windows](dialogs.png)
+
+## Folder protections
+
+Use **Synced folders → select a mapping → Protections**. New mappings show the same options before the first preview. Cancel the preview to discard changes. **Apply & run** saves the settings and immediately attempts a transfer. A failed transfer leaves the mapping paused with the new settings. Single file/folder uploads and downloads are unchanged.
+
+- **Exclusions**: one rclone glob per line, case-sensitive by default. Examples: `*.tmp`, `.git/**`, `node_modules/**`, `/.obsidian/workspace*.json`. A leading slash anchors the match to the mapping root. Patterns apply to both sides; excluded files are not cleaned up. Changing two-way exclusions requires a new baseline. The preview and confirmed transfer perform a fresh merge of included files, preferring newer copies. This can bring back previously deleted files. No automatic re-baseline on failure.
+- **Deletion review**: all two-way mappings, including existing ones, use `--max-delete 0` on the timer and **Sync now**. A blocked mapping pauses. Inspect **Activity**, then **Select folder → Preview & run**. A reviewed run allows up to 10% deletions, not just the files in the preview. Review promptly: contents can change. Resume separately after success. If the limit is exceeded, restore the missing files from an independent copy and reconcile both sides; do not force a run. Rclone also refuses changes to every file in a tree, including some single-file edits. Mirrors remain manual with a ten-file limit. These safeguards do not prevent overwrites.
+- **Version history**: checked by default on new mappings, off until selected for existing ones. When rclone replaces or deletes a destination file it can move the previous copy into a UTC-stamped directory on that same side. Local: `~/.local/state/omarchy-drive/versions/<mapping-id>/`. Remote: `<remote>:Omarchy Drive Versions/<mapping-id>/` (reserved). Protections shows the exact paths. No snapshots of unchanged files, no automatic expiry. Monitor quota and remove old versions manually. For recovery, pause the mapping and wait for any transfer to finish. Copy a version to a separate location for inspection, then restore the desired file and review the next run. History is not an independent backup.
+
+## Development
+
+Run `python3 -B -m unittest -v` from the repository root. The transfer tests use temporary local rclone aliases. On Omarchy, run `./test_install.sh` as a normal user to exercise installation, updates and removal with a disposable home directory and simulated desktop commands. Validate the plugin with `omarchy plugin validate "$PWD/community.omarchy-drive"`.
+
+When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
+
+## Uninstall
+
+From the same checkout used to install Drive, run as your normal desktop user:
+
+```sh
+./uninstall.sh
+```
+
+The script asks for confirmation, disables the user timer, removes the widget through Omarchy, removes the matching systemd user units and reloads the user manager. Use `./uninstall.sh --check` to check without making changes or `./uninstall.sh --yes` to skip only the prompt. The script refuses to proceed if Drive is busy, state indicates an interrupted transfer, another installation shares the same state, or the installed units differ from this release.
+
+Your local and remote files, rclone configuration, mappings, logs and version history are **not deleted**. Omarchy may keep a backup of the plugin. After reinstalling, review the preserved mappings before resuming existing schedules with `systemctl --user enable --now omarchy-drive.timer`.
