@@ -58,6 +58,11 @@ func versionRequest(action string, args []string) (any, error) {
 		if j == nil {
 			return errStaleMapping
 		}
+		if side == "remote" && action != "versions" {
+			if err := checkWritableConflict(j.Account); err != nil {
+				return err
+			}
+		}
 		entries, err := listVersions(s, j, side)
 		if err != nil {
 			return err

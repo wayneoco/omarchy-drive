@@ -7,6 +7,7 @@ import Quickshell
 import Quickshell.Io
 
 import qs.Commons as Commons
+import qs.Ui as Ui
 
 Scope {
   id: shell
@@ -66,7 +67,7 @@ Scope {
       })
     }
     function mountArgs(action, entry) {
-      const target = action === "mount" ? JSON.stringify({name: entry.name, type: entry.type}) : entry.path
+      const target = ["open-mount", "unmount"].includes(action) ? entry.path : JSON.stringify({name: entry.name, type: entry.type})
       return [action, target, entry.token]
     }
     function openMount(entry) {
@@ -74,18 +75,41 @@ Scope {
         if (!Qt.openUrlExternally(url)) problem = "Could not open the file manager."
       })
     }
+    function applyMount(args) {
+      applying = true
+      call(args, () => {
+        back()
+        refreshMounts()
+      })
+    }
+    function canChangeMount(entry) {
+      if (entry.status !== "mounted") return entry.status === "available" && !entry.recovery
+      return !entry.writable || (entry.pending === 0 && entry.uploading === 0 && !entry.problem)
+    }
     function changeMount(entry) {
+      if (!canChangeMount(entry)) return
       const mounted = entry.status === "mounted"
       const detail = entry.name + ":  ·  " + entry.type + "\n\n" + entry.path + "\n\n" + (mounted
           ? "Close files and terminals using this folder. The empty mount folder stays on disk."
           : "Browse the entire account in your file manager. Opening files uses your network connection. The mount will not restart automatically.")
-      confirm(mounted ? "Unmount account?" : "Mount read-only?", detail, mounted ? "Unmount" : "Mount", () => {
-        applying = true
-        call(mountArgs(mounted ? "unmount" : "mount", entry), () => {
-          back()
-          refreshMounts()
-        })
-      }, mounted ? "Cloud files and sync schedules are not removed." : "This is not a backup. Cloud files remain online.")
+      confirm(mounted ? "Unmount account?" : "Mount read-only?", detail, mounted ? "Unmount" : "Mount",
+              () => applyMount(mountArgs(mounted ? "unmount" : "mount", entry)),
+              mounted ? "Cloud files and sync schedules are not removed." : "This is not a backup. Cloud files remain online.")
+    }
+    function writeMount(entry) {
+      if (entry.status !== "available") return
+      const recover = entry.recovery
+      const action = recover ? "recover-mount" : "mount-write"
+      push(reviewPage, {
+        heading: recover ? "Recover writable mount?" : "Mount with write access?",
+        warning: (recover ? "Only recover on the same original account. This replays pending uploads. " : "") +
+                 "Edits and deletions affect the cloud directly, bypassing sync protections.",
+        text: entry.name + ":  ·  " + entry.type + "\n" + entry.path +
+              "\nSync waits until unmount. Close files and finish uploads first.",
+        cacheSettings: entry,
+        button: recover ? "Recover" : "Mount writable",
+        accept: (cacheMax, reserve) => applyMount(mountArgs(action, entry).concat(String(cacheMax), String(reserve)))
+      })
     }
     function finish(args) { call(args, () => shell.dismissed()) }
     function push(component, props) { pages.push(component, props, StackView.Immediate) }
@@ -396,14 +420,19 @@ Scope {
         readonly property string glyph: button === "Remove" ? "󰆴" : "󰈈"
         readonly property string actionLabel: button
         // A double-click on Preview must not also approve the transfer.
-        readonly property bool canSubmit: !guard.running
+        property var cacheSettings: null
+        readonly property bool canSubmit: !guard.running && (!cacheSettings || (cacheMax.validSize && reserve.validSize))
         Timer {
           id: guard
           interval: Qt.styleHints.mouseDoubleClickInterval
           running: review.button !== "Close"
         }
-        function submit() { if (canSubmit) accept() }
-        spacing: 12
+        function submit() {
+          if (!canSubmit) return
+          if (cacheSettings) accept(Number(cacheMax.text), Number(reserve.text))
+          else accept()
+        }
+        spacing: cacheSettings ? 6 : 12
         Label {
           visible: !!review.warning
           Layout.fillWidth: true
@@ -411,6 +440,28 @@ Scope {
           color: app.accent
         }
         Readout { text: review.text }
+        GridLayout {
+          visible: !!review.cacheSettings
+          Layout.fillWidth: true
+          columns: 2
+          Label { text: "Cache limit (GiB)" }
+          Label { text: "Keep free (GiB)" }
+          component CacheSize: Ui.TextField {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            inputMethodHints: Qt.ImhDigitsOnly
+            maximumLength: 4
+            validator: RegularExpressionValidator { regularExpression: /[0-9]{1,4}/ }
+            readonly property bool validSize: acceptableInput && Number(text) >= 1 && Number(text) <= 1024
+          }
+          CacheSize { id: cacheMax; Accessible.name: "Cache limit (GiB)"; text: String(review.cacheSettings?.cacheMax || 5) }
+          CacheSize { id: reserve; Accessible.name: "Keep free (GiB)"; text: String(review.cacheSettings?.reserve || 2) }
+          Label {
+            Layout.columnSpan: 2
+            text: "1–1024 GiB each. Soft limits, not quotas."
+            color: cacheMax.validSize && reserve.validSize ? app.muted : app.accent
+          }
+        }
       }
     }
     component Readout: ScrollView {

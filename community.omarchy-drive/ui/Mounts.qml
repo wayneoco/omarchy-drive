@@ -17,7 +17,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Label {
       Layout.fillWidth: true
-      text: "Mounts are read-only and don’t restart at login."
+      text: "Mount is read-only by default. Mounts don’t restart at login."
       color: root.app.muted
       wrapMode: Text.WordWrap
     }
@@ -44,6 +44,7 @@ ColumnLayout {
       required property var modelData
       readonly property bool mounted: modelData.status === "mounted"
       readonly property bool blocked: modelData.status === "blocked"
+      readonly property bool recover: modelData.status === "available" && !!modelData.recovery
       width: ListView.view.width
       implicitHeight: content.implicitHeight + 20
       radius: 8
@@ -66,7 +67,8 @@ ColumnLayout {
             wrapMode: Text.Wrap
           }
           Label {
-            text: row.mounted ? "Mounted" : row.blocked ? "Blocked" : "Available"
+            text: row.mounted ? (row.modelData.writable ? "Writable" : "Read-only")
+                              : row.blocked ? "Blocked" : row.recover ? "Recovery needed" : "Available"
             color: row.mounted ? root.app.accent : root.app.muted
           }
         }
@@ -75,6 +77,14 @@ ColumnLayout {
           text: row.modelData.path
           textFormat: Text.PlainText
           color: root.app.muted
+          wrapMode: Text.Wrap
+        }
+        Label {
+          Layout.fillWidth: true
+          visible: row.mounted && !!row.modelData.writable && !row.modelData.problem
+          text: visible ? row.modelData.pending + " pending  ·  " + row.modelData.uploading + " uploading  ·  " +
+                          Qt.locale().formattedDataSize(row.modelData.cacheBytes, 1) + " cached" : ""
+          textFormat: Text.PlainText
           wrapMode: Text.Wrap
         }
         Label {
@@ -93,8 +103,16 @@ ColumnLayout {
             onClicked: root.app.openMount(row.modelData)
           }
           DriveButton {
+            id: writeButton
+            visible: row.modelData.status === "available"
+            text: row.recover ? "Recover…" : "Write…"
+            Accessible.name: writeButton.text + " " + row.modelData.name
+            onClicked: root.app.writeMount(row.modelData)
+          }
+          DriveButton {
             id: changeButton
-            enabled: !row.blocked
+            visible: !row.recover
+            enabled: root.app.canChangeMount(row.modelData)
             text: row.mounted ? "Unmount" : "Mount"
             Accessible.name: changeButton.text + " " + row.modelData.name
             onClicked: root.app.changeMount(row.modelData)

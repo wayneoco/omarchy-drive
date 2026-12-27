@@ -22,6 +22,7 @@ Item {
     property var history
     property var activeRun
     property bool mounted
+    property var mountInfo
     SignalSpy { id: closed; signalName: "dismissed" }
 
     function init() {
@@ -29,6 +30,7 @@ Item {
       history = []
       activeRun = null
       mounted = false
+      mountInfo = {writable: false, recovery: false, pending: 0, uploading: 0, cacheBytes: 0, problem: "", cacheMax: 5, reserve: 2}
       job = {id: "sample", account: remote, mode: "Backup", minutes: 15, local: "/local",
              remote: "Notes", ready: true, versions: true, exclude: ["*.tmp"], paused: false}
       Backend.calls = []
@@ -42,7 +44,13 @@ Item {
         case "about": return {version: "0.9.0", author: "Example", rclone: "rclone v1.76.0"}
         case "check-update": return {available: true, version: "v0.10.0"}
         case "accounts": return [remote]
-        case "mounts": return [{name: remote.name, type: remote.type, path: "/home/demo/Cloud/fixture", status: mounted ? "mounted" : "available", token: mounted ? "session" : "", problem: ""}]
+        case "mounts": return [Object.assign({name: remote.name, type: remote.type, path: "/home/demo/Cloud/fixture",
+                                              status: mounted ? "mounted" : "available", token: mounted ? "session" : mountInfo.recovery ? "prior" : ""}, mountInfo)]
+        case "mount-write": case "recover-mount":
+          mountInfo.writable = true
+          mountInfo.recovery = false
+          mounted = true
+          return null
         case "mount": mounted = true; return null
         case "unmount":
           if (previewFails) return {error: "Close open files"}
@@ -84,8 +92,12 @@ Item {
       tryCompare(stack, "depth", 1)
     }
 
+    function visibleButton(text) {
+      return find(app, item => item.visible && item instanceof Drive.DriveButton && item.text === text)
+    }
+
     function press(text) {
-      const button = find(app, item => item.visible && item instanceof Drive.DriveButton && item.text === text)
+      const button = visibleButton(text)
       verify(button !== null, "Missing button: " + text)
       tryCompare(button, "enabled", true, 2000)
       tryVerify(() => {
@@ -132,6 +144,107 @@ Item {
       compare(Backend.calls[5].join(","), "unmount,/home/demo/Cloud/fixture,session")
       compare(page.accounts[0].status, "available")
       compare(actions(), "mounts,mount,mounts,mounts,unmount,unmount,mounts")
+    }
+
+    function cacheField(review, value) {
+      const field = find(review, item => item instanceof Ui.TextField && item.text === value)
+      verify(field && field.visible)
+      tryVerify(() => {
+        const pos = field.mapToItem(review, 0, 0)
+        return field.width > 0 && field.height > 0 && pos.x >= 0 && pos.y >= 0
+            && pos.x + field.width <= review.width && pos.y + field.height <= review.height
+      }, 1000, "Cache settings must fit inside the review")
+      return field
+    }
+
+    function test_writableMount_data() { return test_mounts_data() }
+
+    function test_writableMount(data) {
+      open("mounts")
+      app.width = data.width
+      app.height = data.height
+      press("Write…")
+      const review = stack.currentItem
+      verify(!review.canSubmit)
+      verify(review.warning.includes("Edits and deletions"))
+      verify(review.warning.includes("bypassing sync protections"))
+      verify(review.text.includes("Close files"))
+      verify(review.text.includes("/Cloud/fixture"))
+      const cache = cacheField(review, "5")
+      const reserve = cacheField(review, "2")
+      tryCompare(review, "canSubmit", true)
+      for (const field of [cache, reserve]) {
+        for (const value of ["", "0", "1025", "1.5"]) {
+          field.text = value
+          verify(!review.canSubmit)
+          review.submit()
+        }
+        field.text = "1"
+        verify(review.canSubmit)
+      }
+      cache.text = "1024"
+      compare(actions(), "mounts")
+      press("Mount writable")
+      compare(actions(), "mounts,mount-write,mounts")
+      compare(Backend.calls[1], ["mount-write", JSON.stringify(remote), "", "1024", "1"])
+      verify(!visibleButton("Write…"))
+      press("Unmount")
+      press("Unmount")
+      compare(actions(), "mounts,mount-write,mounts,unmount,mounts")
+      press("Write…")
+      press("Mount writable")
+      compare(Backend.calls[5], ["mount-write", JSON.stringify(remote), "", "5", "2"])
+    }
+
+    function test_recoverMount() {
+      mountInfo.recovery = true
+      mountInfo.cacheMax = 12
+      mountInfo.reserve = 4
+      open("mounts")
+      app.width = 370
+      app.height = 430
+      verify(!visibleButton("Write…"))
+      verify(!visibleButton("Mount"))
+      press("Recover…")
+      verify(!stack.currentItem.canSubmit)
+      verify(stack.currentItem.warning.includes("same original account"))
+      verify(stack.currentItem.warning.includes("replays pending uploads"))
+      cacheField(stack.currentItem, "12")
+      cacheField(stack.currentItem, "4")
+      press("Back")
+      compare(actions(), "mounts")
+      press("Recover…")
+      press("Recover")
+      compare(actions(), "mounts,recover-mount,mounts")
+      compare(Backend.calls[1], ["recover-mount", JSON.stringify(remote), "prior", "12", "4"])
+    }
+
+    function test_writableUnmountRequiresCleanStats() {
+      mounted = true
+      mountInfo.writable = true
+      mountInfo.pending = 2
+      mountInfo.cacheBytes = 5368709120
+      open("mounts")
+      const page = stack.currentItem
+      const cached = Qt.locale().formattedDataSize(mountInfo.cacheBytes, 1)
+      verify(find(page, item => item.visible && item instanceof Label && item.text.includes("2 pending") && item.text.includes(cached)))
+      verify(!visibleButton("Unmount").enabled)
+      mountInfo.pending = 0
+      mountInfo.uploading = 1
+      press("Refresh")
+      verify(find(page, item => item.visible && item instanceof Label && item.text.includes("1 uploading")))
+      verify(!visibleButton("Unmount").enabled)
+      mountInfo.uploading = 0
+      mountInfo.problem = "<b>Stats unavailable</b>"
+      press("Refresh")
+      const problem = find(page, item => item.visible && item instanceof Label && item.text === mountInfo.problem)
+      compare(problem.textFormat, Text.PlainText)
+      verify(!visibleButton("Unmount").enabled)
+      verify(!find(page, item => item.visible && item instanceof Label && item.text.includes(" pending")))
+      mountInfo.problem = ""
+      press("Refresh")
+      verify(visibleButton("Unmount").enabled)
+      compare(actions(), "mounts,mounts,mounts,mounts")
     }
 
     function test_stopConfirmation() {
