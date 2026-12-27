@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Integration test: use a disposable HOME and stub every desktop/session mutation.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+sandbox=$(mktemp -d)
+trap 'rm -rf -- "$sandbox"' EXIT
+export HOME="$sandbox/test home" PATH="$sandbox/bin:$PATH" RCLONE_CONFIG="$sandbox/rclone.conf"
+mkdir -p "$HOME" "$sandbox/bin"
+cd "$sandbox"
+cat > bin/systemctl <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  '--user show --property=Version --value') echo "${TEST_SYSTEMD:-254}" ;;
+  '--user daemon-reload') touch "$HOME/reloaded" ;;
+  *) exit 1 ;;
+esac
+SH
+cat > bin/omarchy-shell <<'SH'
+#!/usr/bin/env bash
+[[ $* == 'shell reloadPlugins' ]] && touch "$HOME/registered"
+SH
+cat > bin/omarchy <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  'plugin validate '*) exec omarchy-plugin-validate "$3" ;;
+  'plugin list') test -f "$HOME/registered" && echo 'community.omarchy-drive enabled' ;;
+  'bar put community.omarchy-drive --section right') touch "$HOME/placed" ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x bin/*
+installer="$repo/install.sh"
+plugin="$HOME/.config/omarchy/plugins/community.omarchy-drive"
+state="$HOME/.local/state/omarchy-drive"
+units="$HOME/.config/systemd/user"
+run() { "$installer" "$@" </dev/null >output 2>&1; }
+reject() { if run "$@"; then echo 'Unexpected success' >&2; exit 1; fi; }
+
+touch "$RCLONE_CONFIG"
+reject --check
+grep -q 'rclone config' output
+printf '[fixture]\ntype = alias\nremote = %s\n' "$sandbox" > "$RCLONE_CONFIG"
+TEST_SYSTEMD=253 reject --check
+grep -q 'systemd 254' output
+run --check
+[[ ! -e $plugin && ! -e $state && ! -e $HOME/placed ]]
+run
+[[ -f $HOME/reloaded && -f $HOME/placed && -f $state/state.json ]]
+cmp "$repo/omarchy-drive.service" "$units/omarchy-drive.service"
+cmp "$repo/omarchy-drive.timer" "$units/omarchy-drive.timer"
+cmp "$repo/community.omarchy-drive/drive.py" "$plugin/drive.py"
+printf '{"jobs":[],"history":[],"account":{"name":"fixture","type":"alias"}}\n' > "$state/state.json"
+cp "$state/state.json" expected
+printf '# older release\n' >> "$plugin/drive.py"
+flock "$state/lock" "$installer" </dev/null >output 2>&1 && exit 1
+grep -q 'transfer is running' output
+run
+cmp expected "$state/state.json"
+cmp "$repo/community.omarchy-drive/drive.py" "$plugin/drive.py"
+grep -q 'older release' "$state"/before-update.*/community.omarchy-drive/drive.py
+printf '# custom unit\n' >> "$units/omarchy-drive.service"
+reject
+grep -q 'differs from this release' output
+mkdir -p "${plugin%/*}/legacy.drive"
+cp "$plugin/drive.py" "${plugin%/*}/legacy.drive/drive.py"
+reject
+grep -q 'Another Drive installation' output
+cmp expected "$state/state.json"
+echo 'Installer checks passed.'

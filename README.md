@@ -23,35 +23,25 @@ For the desktop dependencies below, the oldest compatible releases have not been
 | PyGObject / GTK 3 | 3.58.1 / 3.24.52 | Python `gi` bindings and dialogs; GTK 4 alone is not sufficient |
 | libnotify | 0.8.9 | `notify-send` for transfer notifications |
 
-Check your installed packages on Omarchy:
-
-```sh
-pacman -Q omarchy quickshell qt6-declarative python python-gobject gtk3 rclone systemd libnotify
-```
+The installer checks the packages above, the three feature minimums, `jq`, `flock` and a running systemd user session. To check your setup without installing anything, run `./install.sh --check`.
 
 ## Installation
 
 The UI is in English. Dialogs use the Omarchy palette when available.
 
-Configure a named remote with `rclone config` and verify it with `rclone listremotes`. The plugin uses your existing authentication. It does not need a separate API key or an rclone server. Opening the popup queries storage for the selected account.
-
-From the repository root, after reviewing the code and while no transfers are running:
+From the repository root, run this as your normal user in an Omarchy desktop session, **without sudo**:
 
 ```sh
-plugin=community.omarchy-drive
-omarchy plugin validate "$PWD/$plugin"
-mkdir -p ~/.config/omarchy/plugins ~/.config/systemd/user
-cp -R "$plugin" ~/.config/omarchy/plugins/
-cp omarchy-drive.service omarchy-drive.timer ~/.config/systemd/user/
-systemctl --user daemon-reload
-python3 -B "$HOME/.config/omarchy/plugins/$plugin/drive.py" init
-omarchy-shell shell reloadPlugins
-omarchy bar put "$plugin" --section right
+./install.sh
 ```
+
+The script checks dependencies and configured remotes. If none exist, it offers to open `rclone config` in an interactive terminal. Authentication stays with rclone. The installer does not install system packages, start transfers or enable new schedules.
+
+It validates and installs `community.omarchy-drive` under `~/.config/omarchy/plugins/`, installs the two user units under `~/.config/systemd/user/`, initializes missing state, reloads systemd and the shell plugins, and adds Drive to the bar. Opening the popup queries storage for the selected account.
 
 Click the Drive icon to open the dashboard. Start with a disposable folder and review the preview before confirming. **Two-way sync can propagate deletions; it is not a substitute for an independent backup.**
 
-To update, repeat the installation steps. Do not run two copies under different plugin IDs: they would share the same state and timer.
+**Updates:** Run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
 
 ## Accounts
 
@@ -88,7 +78,7 @@ Use **Synced folders → select a mapping → Protections**. New mappings show t
 
 ## Development
 
-Run `python3 -B -m unittest -v` from the repository root. The transfer tests use temporary local rclone aliases. Validate the plugin with `omarchy plugin validate "$PWD/community.omarchy-drive"`.
+Run `python3 -B -m unittest -v` from the repository root. The transfer tests use temporary local rclone aliases. On Omarchy, run `./test_install.sh` as a normal user to exercise the installer with a disposable home directory and simulated desktop commands. Validate the plugin with `omarchy plugin validate "$PWD/community.omarchy-drive"`.
 
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 
