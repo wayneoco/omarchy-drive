@@ -6,7 +6,7 @@
 
 Run `./install.sh --check` from the extracted release as your normal desktop user. Check the [required packages](installation.md#requirements), then run `rclone listremotes` locally to confirm that rclone can see your accounts. Do not post that output publicly.
 
-If installation completed but the shell did not register Drive, restart the shell with `omarchy restart shell`. If Drive is still missing, run `omarchy bar put community.omarchy-drive --section right`. Do not install a second copy under another plugin ID.
+If an update failed, check the [rollback and recovery instructions](installation.md#if-installation-fails) before retrying. If installation completed but the shell did not register Drive, restart the shell with `omarchy restart shell`. If Drive is still missing, run `omarchy bar put community.omarchy-drive --section right`. Do not install a second copy under another plugin ID.
 
 If Drive reports an active transfer, wait for it to finish. If it reports an interruption, inspect **Activity** and the affected folders before continuing. Do not remove a lock file or edit `state.json` to bypass an installation check.
 

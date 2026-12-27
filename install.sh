@@ -51,8 +51,13 @@ if $check_only; then
 fi
 
 mkdir -p "${target%/*}"
-stage=$(mktemp -d "$HOME/.config/omarchy/.drive-install.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
+# Keep all renames within the destination mount, even for bind-mounted plugins.
+stage=$(mktemp -d "${target%/*}/.drive-install.XXXXXXXX")
+source ./lib/deployment.sh
+trap finish_install EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir -p "$stage/$plugin"/{i18n,ui}
 cp "$plugin"/{manifest.json,*.qml} "$stage/$plugin/"
 cp "$plugin"/ui/*.qml "$stage/$plugin/ui/"
@@ -72,27 +77,22 @@ exec 9>>"$state/lock"
 lock_drive
 check_state
 check_installation
-mkdir -p "$units"
-
-backup=''
-if [[ -d $target ]]; then
-  backup=$(mktemp -d "$state/before-update.XXXXXXXX")
-  mv -- "$target" "$backup/$plugin"
-  echo "Previous plugin saved in $backup"
-fi
-if ! mv -- "$stage/$plugin" "$target"; then
-  if [[ -n ${backup:-} ]]; then mv -- "$backup/$plugin" "$target"; fi
-  fail 'Unable to install the plugin.'
-fi
-cp systemd/omarchy-drive.service systemd/omarchy-drive.timer "$units/"
-systemctl --user daemon-reload
+# Reuse the candidate's strict decoder. RPC errors are JSON values, not
+# process failures. Do not print mapping contents or invoke a transfer.
+"$stage/$plugin/drive" rpc state | jq -e '(.jobs | type == "array") and (has("error") | not)' >/dev/null ||
+  fail 'This version cannot read the saved mappings. Keep your current installation and review the state.'
+deploy_files
 flock -u 9
+exec 9>&-
 
-omarchy-shell shell reloadPlugins
+# Once systemd has accepted the files a timer may start using them. Do not
+# undo deployment if an independent shell registration step fails later.
+omarchy-shell shell reloadPlugins || fail 'Files installed but the shell could not reload plugins. Run omarchy restart shell, then retry bar registration.'
 # Registration can lag behind reloadPlugins on a fresh install.
 for _ in {1..10}; do
   if omarchy plugin list | awk -v id="$plugin" '$1 == id { found=1 } END { exit !found }'; then
-    omarchy bar put "$plugin" --section right
+    omarchy bar put "$plugin" --section right ||
+      fail "Files installed but bar registration failed. Retry omarchy bar put $plugin --section right."
     echo 'Drive installed. Click the Drive icon on the bar to get started.'
     exit 0
   fi

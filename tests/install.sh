@@ -20,14 +20,38 @@ cat > bin/systemctl <<'SH'
 #!/usr/bin/env bash
 case "$*" in
   '--user show --property=Version --value') echo "${TEST_SYSTEMD:-254}" ;;
-  '--user daemon-reload') touch "$HOME/reloaded" ;;
+  '--user daemon-reload')
+    case ${TEST_DEPLOY:-} in
+      reload|persistent|conflict)
+        if flock -n "$HOME/.local/state/omarchy-drive/lock" true; then touch "$HOME/lock-lost"; fi
+        echo reload >> "$HOME/attempts"
+        if [[ $TEST_DEPLOY == conflict ]]; then
+          timer="$HOME/.config/systemd/user/omarchy-drive.timer"
+          mv "$timer" "$HOME/displaced"
+          echo external > "$timer"
+          exit 1
+        fi
+        [[ $TEST_DEPLOY != persistent && $(wc -l < "$HOME/attempts") -gt 1 ]] || exit 1 ;;
+    esac
+    touch "$HOME/reloaded" ;;
   '--user disable --now omarchy-drive.timer') touch "$HOME/stopped" ;;
   *) exit 1 ;;
 esac
 SH
+cat > bin/mv <<'SH'
+#!/usr/bin/env bash
+src=${@: -2:1}
+if [[ $src == */.drive-install.*/omarchy-drive.timer ]]; then
+  case ${TEST_DEPLOY:-} in
+    timer) exit 1 ;;
+    signal) /usr/bin/mv "$@" || exit 1; kill -TERM "$PPID"; exit 0 ;;
+  esac
+fi
+exec /usr/bin/mv "$@"
+SH
 cat > bin/omarchy-shell <<'SH'
 #!/usr/bin/env bash
-[[ $* == 'shell reloadPlugins' ]] && touch "$HOME/registered"
+[[ ${TEST_DEPLOY:-} != shell && $* == 'shell reloadPlugins' ]] && touch "$HOME/registered"
 SH
 cat > bin/omarchy <<'SH'
 #!/usr/bin/env bash
@@ -39,7 +63,7 @@ case "$*" in
   'plugin remove community.omarchy-drive --yes')
     test -f "$HOME/stopped" || exit 1
     mv "$HOME/.config/omarchy/plugins/community.omarchy-drive" "$HOME/removed-plugin" ;;
-  'bar put community.omarchy-drive --section right') touch "$HOME/placed" ;;
+  'bar put community.omarchy-drive --section right') [[ ${TEST_DEPLOY:-} != bar ]] && touch "$HOME/placed" ;;
   *) exit 1 ;;
 esac
 SH
@@ -106,6 +130,13 @@ TEST_SYSTEMD=253 reject --check
 grep -q 'systemd 254' output
 run --check
 [[ ! -e $plugin && ! -e $state && ! -e $HOME/placed ]]
+# Fresh deployment: no old files to restore, and no desktop registration on failure.
+TEST_DEPLOY=reload reject
+grep -q 'Installation rolled back' output
+[[ ! -e $plugin && ! -e $units/omarchy-drive.service && ! -e $units/omarchy-drive.timer ]]
+[[ ! -e $HOME/registered && ! -e $HOME/placed && -f $state/state.json ]]
+[[ $(wc -l < "$HOME/attempts") == 2 && ! -e $HOME/lock-lost ]]
+rm "$HOME/attempts" "$HOME/reloaded"
 run
 [[ -f $HOME/reloaded && -f $HOME/placed && -f $state/state.json ]]
 cmp "$repo/systemd/omarchy-drive.service" "$units/omarchy-drive.service"
@@ -129,7 +160,10 @@ check_preserved() {
   cmp expected "$state/state.json"
   cmp expected-listing "$state/baseline/docs.path1.lst"
 }
-printf '# older release\n' >> "$plugin/drive"
+# Replace the fixture by rename; the just-executed candidate can still be mapped.
+cp expected-drive "$plugin/old"
+printf '# older release\n' >> "$plugin/old"
+mv "$plugin/old" "$plugin/drive"
 # Refuse both paths before prompting, creating backups or changing the installation.
 exec 8>>"$state/lock"
 flock -n 8
@@ -153,6 +187,52 @@ jq -e '.active == "interrupted"' "$state/state.json" >/dev/null
 cp expected "$state/state.json"
 grep -aFq 'older release' "$plugin/drive"
 if compgen -G "$state/before-update.*" >/dev/null; then exit 1; fi
+# Valid JSON can still be incompatible with the candidate worker.
+jq '.jobs[0].unknown = true' expected > "$state/state.json"
+reject
+grep -q 'cannot read the saved mappings' output
+grep -aFq 'older release' "$plugin/drive"
+cp expected "$state/state.json"
+if compgen -G "$state/before-update.*" >/dev/null; then exit 1; fi
+
+# Fail after the original timer has been moved, on a caught signal after
+# replacement, or during manager reload. Restore actual originals, not copies.
+cp "$plugin/drive" old-drive
+printf 'private preference fixture\n' > "$state/preferences.json"
+originals() { stat -c '%d:%i' "$plugin" "$units/omarchy-drive.service" "$units/omarchy-drive.timer"; }
+old_ids=$(originals)
+rm "$HOME/registered" "$HOME/placed"
+for failure in timer signal reload persistent; do
+  rm -f "$HOME/attempts"
+  TEST_DEPLOY=$failure reject
+  grep -q 'Installation rolled back' output
+  [[ $(originals) == "$old_ids" && ! -e $HOME/registered && ! -e $HOME/placed && ! -e $HOME/lock-lost ]]
+  cmp old-drive "$plugin/drive"
+  check_preserved
+  grep -Fxq 'private preference fixture' "$state/preferences.json"
+  if [[ $failure == persistent ]]; then grep -q 'reload failed after rollback' output; fi
+  if [[ -e $HOME/attempts ]]; then [[ $(wc -l < "$HOME/attempts") == 2 ]]; fi
+  if compgen -G "$units/.drive-install.*" || compgen -G "${plugin%/*}/.drive-install.*"; then exit 1; fi
+done
+# A conflicting replacement must survive, even if rollback diagnostics cannot
+# be written. Restore the other files and preserve the remaining rollback data.
+if TEST_DEPLOY=conflict "$script" </dev/null >output 2>/dev/full; then exit 1; fi
+grep -Fxq external "$units/omarchy-drive.timer"
+cmp old-drive "$plugin/drive"
+cmp "$repo/systemd/omarchy-drive.service" "$units/omarchy-drive.service"
+cmp "$repo/systemd/omarchy-drive.timer" "$units"/.drive-install.*/omarchy-drive.timer.previous
+mv "$units"/.drive-install.*/omarchy-drive.timer.previous "$units/omarchy-drive.timer"
+rm -rf -- "$units"/.drive-install.* "${plugin%/*}"/.drive-install.*
+rm "$state/preferences.json"
+# Shell RPCs happen after the commit point. A failed registration must not
+# undo the verified files or suggest that the previous version is still active.
+for failure in shell bar; do
+  TEST_DEPLOY=$failure reject
+  grep -q 'Files installed but' output
+  cmp expected-drive "$plugin/drive"
+  [[ ! -e $HOME/placed ]]
+  check_preserved
+done
 run
 check_preserved
 cmp expected-drive "$plugin/drive"
