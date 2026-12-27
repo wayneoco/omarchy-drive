@@ -54,6 +54,16 @@ Click the Drive icon to open the dashboard. Start with a disposable folder and r
 
 **Downgrading:** Never downgrade with pending writes or an unresolved writable session. Workers before 0.13 do not understand writable mounts. Drive 0.9 reads older mappings and activity. After a transfer writes new mapping fields, 0.8 cannot read that state. Similarly, a stopped mapping in 0.11 can contain a `cancelled` reason older workers do not recognize. A plugin backup alone is not a rollback. Do not delete state or restore stale bisync listings to work around this; use a compatible worker.
 
+### If installation fails
+
+`--check` is a preflight, not a trial deployment. During installation the newly built worker also reads the saved mappings under the transfer lock. An incompatible state file stops the upgrade before any installed files are replaced.
+
+- **Before systemd accepts the deployment:** Drive prepares the plugin and both user units before replacing files. If a replacement, verification or user-manager reload fails, the installer attempts to restore the previous files under the same lock. A fresh install removes its own replacements, not your state directory. The installer never rolls back mappings, preferences, version archives, cached edits or bisync listings. Drive stages replacements alongside their destinations so it can restore files without copying across filesystems.
+- **If rollback is incomplete:** Preserve the reported staging and backup directories. Do not delete files or run a new install over them until you have inspected the failure. After manually restoring the files, or if the files were restored but systemd could not reload, run `systemctl --user daemon-reload` before using Drive.
+- **After a successful systemd reload:** The installed files are committed. If bar registration fails, run `omarchy restart shell`, then `omarchy bar put community.omarchy-drive --section right`. Do not restore a stale backup just to fix the bar.
+
+Rollback handles ordinary command failures and caught termination signals. It cannot guarantee automatic recovery from power loss or `SIGKILL`. If interrupted that way, preserve any `.drive-install.*` directories under `~/.config/omarchy/plugins/` and `~/.config/systemd/user/` for inspection.
+
 ## Accounts
 
 Click **Switch** under the dashboard title to choose a configured remote. The widget remembers the selection. New installations prefer Google Drive (`gdrive:` if available), otherwise use **Select remote**. Legacy mappings stay pinned to `gdrive:` even if it is missing.
