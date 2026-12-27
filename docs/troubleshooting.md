@@ -1,0 +1,33 @@
+# Troubleshooting
+
+[Omarchy Drive](../README.md) · [Installation](installation.md) · [Sync and transfers](synchronization.md) · [Mounts](mounting.md)
+
+## Installation fails or the widget is missing
+
+Run `./install.sh --check` from the extracted release as your normal desktop user. Check the [required packages](installation.md#requirements), then run `rclone listremotes` locally to confirm that rclone can see your accounts. Do not post that output publicly.
+
+If installation completed but the shell did not register Drive, restart the shell with `omarchy restart shell`. If Drive is still missing, run `omarchy bar put community.omarchy-drive --section right`. Do not install a second copy under another plugin ID.
+
+If Drive reports an active transfer, wait for it to finish. If it reports an interruption, inspect **Activity** and the affected folders before continuing. Do not remove a lock file or edit `state.json` to bypass an installation check.
+
+## A scheduled folder is not updating
+
+1. Open the folder in Drive. Check the schedule, the last successful transfer and whether the mapping is paused. **Waiting for files** is normal for a new empty Two-way mapping.
+2. Check **Mounts**. A writable session or pending recovery holds transfers for that account. Finish uploads and unmount before expecting sync to resume.
+3. If you have scheduled folders, run `systemctl --user status omarchy-drive.timer` locally. The timer checks for due work; a successful check does not prove a transfer occurred. A manual-only setup does not need an active timer.
+4. Check **Activity** for a failure. Fix the cause, then [preview a retry](synchronization.md#retry-a-failed-mapping). After a successful retry, resume the mapping separately.
+
+If Two-way reports missing listings or unexpected deletions, preserve both copies and compare them before deciding which changes to keep. Do not force a resync or restore stale listings.
+
+## Mounting or unmounting fails
+
+- **Mount unavailable:** Check `fusermount3`, access to `/dev/fuse` and the [mount folder requirements](mounting.md#mount-an-account-read-only). Never empty an unfamiliar folder to make a mount succeed.
+- **Write access unavailable:** Check `rclone version` and pause scheduled Backup mappings for this account. Compare local and cloud copies before resuming Backup.
+- **Busy or pending uploads:** Close editors, file managers and terminals using the folder. Choose **Refresh**. Check connectivity and free disk space. Wait for both upload counters to reach zero and retry **Unmount**. Never force-detach the mount.
+- **Recover… appears:** Read the [cache recovery instructions](mounting.md#cache-and-interrupted-writes) first. Confirm only on the original account. Preserve the entire cache if its contents or configuration cannot be verified.
+
+## Report a problem
+
+For a reproducible, non-sensitive bug, [open an issue](https://github.com/wayneoco/omarchy-drive/issues/new). Include the Drive and rclone versions from **About**, your Omarchy version, the operation, what you expected and what happened. If possible, reproduce with disposable files.
+
+**Remove private details first.** Do not share credentials, rclone configuration, account names, paths, filenames, raw logs, state or cache directories. Check screenshots for personal information. Do not post security-sensitive reports in a public issue.

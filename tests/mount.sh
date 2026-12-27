@@ -2,8 +2,8 @@
 # Opt-in Linux integration test. Only use a private file-based local alias.
 set -euo pipefail
 umask 077
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-[[ ${1:-} == --local-alias && $# == 1 ]] || { echo 'Usage: ./test_mount.sh --local-alias' >&2; exit 2; }
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+[[ ${1:-} == --local-alias && $# == 1 ]] || { echo 'Usage: ./tests/mount.sh --local-alias' >&2; exit 2; }
 [[ -c /dev/fuse && $EUID != 0 ]] || exit 1
 systemctl --user show --property=Version --value >/dev/null
 sandbox=$(mktemp -d /tmp/drive-mount.XXXXXXXX)

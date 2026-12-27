@@ -1,0 +1,52 @@
+# Development and releases
+
+[Omarchy Drive](../README.md) · [Troubleshooting](troubleshooting.md)
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `cmd/drive/` | Go worker and its Go tests |
+| `community.omarchy-drive/` | Plugin manifest, dashboard, dialogs and translations |
+| `systemd/` | User service and timer installed by `install.sh` |
+| `lib/` | Checks shared by the installer and uninstaller |
+| `tests/` | Installer and FUSE integration scripts, Qt fixtures and release tests |
+| `docs/` | User guides and screenshots in `images/` |
+
+## Development
+
+Run the following from the repository root as a normal user:
+
+```sh
+go vet ./...
+coverage=$(mktemp)
+go test -race -count=1 -coverprofile="$coverage" ./...
+go tool cover -func="$coverage"
+rm "$coverage"
+./tests/install.sh --portable
+./tests/ui.sh
+shellcheck -x install.sh uninstall.sh tests/*.sh lib/*.sh
+ruby tests/release.rb
+```
+
+- **Worker:** install rclone so the integration tests run rather than skip. They use temporary local aliases, not cloud accounts. The Go race detector needs a supported platform and C compiler.
+- **Mounts:** `./tests/mount.sh --local-alias` is an optional real FUSE test for a desktop with systemd user services, not a CI requirement. It uses a temporary home, configuration and local source. It verifies read-only access, busy and stale unmount rejection, the uninstall guard and recovery after a renamed parent. It also writes a disposable file, tests pending-upload rejection and simulates an external detach to verify recovery and refusal of a repointed alias. Use rclone 1.76+ in the 1.x series. Unmount existing Drive accounts and run without other Drive operations in progress.
+- **Installer:** both modes build the real Go worker in a disposable home and simulate desktop changes. The portable mode substitutes Arch package tools and a minimal manifest check. On Omarchy, also run `./tests/install.sh` without `--portable` to use the installed package tools and real plugin validator. Both modes check that upgrades and removal preserve mappings, history and bisync listings.
+- **Dialogs:** `tests/ui.sh` uses Qt 6 Quick Test offscreen. Set `QMLTESTRUNNER` to the absolute path of the Qt 6 runner if it is not `/usr/lib/qt6/bin/qmltestrunner`. The tests load the plugin’s QML pages with stand-ins for shell controls and worker responses. They check navigation, review and confirmation behaviour, not exact theme appearance. For visual checks on Omarchy, use `omarchy agent look plugin "$PWD/community.omarchy-drive"` and inspect the dialogs in the shell.
+
+- **Release policy:** the Ruby test uses only the standard library and runs the actual Bash steps from `release.yml` with a fake `gh` command. It checks stable, prerelease, malformed and moved tags without creating a tag or contacting GitHub. Ruby and ShellCheck are development tools, not plugin dependencies.
+
+When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
+
+## CI and releases
+
+Opening, reopening or updating a pull request runs CI on the latest patch of **Go 1.23** and on **stable Go**. Both jobs build and vet the worker, run Go tests with race detection and exercise the portable installer suite. The stable job also checks formatting, shell syntax, ShellCheck, plugin metadata, release rules and offscreen dialogs. Its GitHub Actions summary shows overall and per-function Go statement coverage. Coverage is informational, not a release threshold.
+
+Include the intended version in `community.omarchy-drive/manifest.json` before merging. To publish the release, check out the merged commit and push a new [SemVer](https://semver.org/) tag, for example:
+
+```sh
+git tag -a v0.8.0 -m 'Release 0.8.0'
+git push origin v0.8.0
+```
+
+The `v` prefix is optional. The release workflow reruns CI on the tagged commit, then publishes a GitHub Release with generated notes and GitHub’s source archives. Tags such as `v0.8.0-rc.1` produce prereleases. Non-SemVer tags, tag updates and deletions are ignored. The workflow does not choose a version, edit the manifest or create tags.

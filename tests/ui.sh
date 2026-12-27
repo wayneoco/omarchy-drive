@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Use Qt Quick Test offscreen. The fixture modules never start a process.
 set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 runner=${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}
 if [[ ! -x $runner ]]; then
   echo 'Qt 6 qmltestrunner not found. Set QMLTESTRUNNER to its absolute path.' >&2

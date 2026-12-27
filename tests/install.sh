@@ -2,10 +2,10 @@
 # Integration test: use a disposable HOME and stub every desktop/session mutation.
 set -euo pipefail
 if (( $# > 1 )) || [[ $# == 1 && $1 != --portable ]]; then
-  echo 'Usage: ./test_install.sh [--portable]' >&2
+  echo 'Usage: ./tests/install.sh [--portable]' >&2
   exit 2
 fi
-repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 # Environment-defined remotes override a disposable rclone.conf.
@@ -97,8 +97,8 @@ run --check
 [[ ! -e $plugin && ! -e $state && ! -e $HOME/placed ]]
 run
 [[ -f $HOME/reloaded && -f $HOME/placed && -f $state/state.json ]]
-cmp "$repo/omarchy-drive.service" "$units/omarchy-drive.service"
-cmp "$repo/omarchy-drive.timer" "$units/omarchy-drive.timer"
+cmp "$repo/systemd/omarchy-drive.service" "$units/omarchy-drive.service"
+cmp "$repo/systemd/omarchy-drive.timer" "$units/omarchy-drive.timer"
 [[ -x $plugin/drive ]]
 grep -Fxq 'ExecStart=%h/.config/omarchy/plugins/community.omarchy-drive/drive due' "$units/omarchy-drive.service"
 for asset in "$repo/community.omarchy-drive"/{*.qml,ui/*.qml,i18n/*.json}; do
@@ -171,7 +171,7 @@ cmp previous.service "$units/omarchy-drive.service"
 run
 check_preserved
 cmp expected-drive "$plugin/drive"
-cmp "$repo/omarchy-drive.service" "$units/omarchy-drive.service"
+cmp "$repo/systemd/omarchy-drive.service" "$units/omarchy-drive.service"
 if compgen -G "$plugin/*.py" || compgen -G "$plugin/*.css"; then exit 1; fi
 grep -q 'omarchy-drive.timer' "$state"/before-update.*/community.omarchy-drive/drive.py
 printf '# custom unit\n' >> "$units/omarchy-drive.service"
@@ -194,7 +194,7 @@ grep -q 'Another Drive installation' output
 mv "${plugin%/*}/legacy.drive" "$sandbox/old-plugin"
 reject --yes
 grep -q 'differs from this release' output
-cp "$repo/omarchy-drive.service" "$units/"
+cp "$repo/systemd/omarchy-drive.service" "$units/"
 mkdir -p "$state/versions"
 touch "$state/versions/saved" "$units/unrelated.service"
 cp "$RCLONE_CONFIG" expected-config

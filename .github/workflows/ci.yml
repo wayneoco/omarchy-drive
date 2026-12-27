@@ -37,10 +37,10 @@ jobs:
             printf 'Run gofmt on:\n%s\n' "$unformatted"
             exit 1
           fi
-          for script in install.sh uninstall.sh test_*.sh lib/*.sh; do
+          for script in install.sh uninstall.sh tests/*.sh lib/*.sh; do
             bash -n "$script"
           done
-          shellcheck -x install.sh uninstall.sh test_*.sh lib/*.sh
+          shellcheck -x install.sh uninstall.sh tests/*.sh lib/*.sh
           cd community.omarchy-drive
           jq -e '.id == "community.omarchy-drive" and .entryPoints.barWidget == "BarWidget.qml"' manifest.json
           test -s BarWidget.qml
@@ -88,7 +88,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test installation, upgrades and removal in a disposable home
-        run: ./test_install.sh --portable
+        run: ./tests/install.sh --portable
 
       - name: Install Qt Quick Test
         if: matrix.go == 'stable'
@@ -101,4 +101,4 @@ jobs:
 
       - name: Test dialogs offscreen
         if: matrix.go == 'stable'
-        run: ./test_ui.sh
+        run: ./tests/ui.sh

@@ -62,7 +62,7 @@ check_installation() {
   for unit in omarchy-drive.service omarchy-drive.timer; do
     [[ ! -e $units/$unit && ! -L $units/$unit ]] && continue
     if [[ -f $units/$unit && ! -L $units/$unit ]]; then
-      cmp -s "$unit" "$units/$unit" && continue
+      cmp -s "systemd/$unit" "$units/$unit" && continue
       if [[ $unit == omarchy-drive.service ]] && previous_service "$units/$unit"; then continue; fi
     fi
     fail "Existing $units/$unit differs from this release. Review it before continuing."
