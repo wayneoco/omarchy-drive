@@ -35,6 +35,9 @@ Item {
         case "about": return {version: "0.9.0", author: "Example", rclone: "rclone v1.76.0"}
         case "check-update": return {available: true, version: "v0.10.0"}
         case "accounts": return [remote]
+        case "versions": return {bytes: 42, entries: [{path: "20251215T101112Z-1234abcd/sub/report.txt", size: 42, modified: "2024-01-01T00:00:00Z"}]}
+        case "preview-restore": case "preview-cleanup": return previewFails ? {error: "Version changed"} : {text: "review report.txt", fingerprint: "reviewed"}
+        case "restore": case "cleanup": return "Finished"
         case "list": return [{Name: "report.txt", IsDir: false, Size: 42},
                              {Name: "Notes", IsDir: true}, {Name: "../invalid", IsDir: true}]
         case "preview": return previewFails ? {error: "Preview blocked"} : "Dry run: report.txt"
@@ -82,6 +85,59 @@ Item {
     }
 
     function actions() { return Backend.calls.map(args => args[0]).join(",") }
+
+    function test_restoreRequiresReview() {
+      open("manage")
+      app.width = 370
+      app.height = 430
+      press("Versions")
+      const page = stack.currentItem
+      compare(page.side, "remote")
+      compare(page.bytes, 42)
+      compare(page.savedAt(page.entries[0].path), "2025-12-15 10:11:12 UTC")
+      const filter = find(page, item => item instanceof Ui.TextField)
+      filter.text = "unknown"
+      compare(page.matches.length, 0)
+      filter.text = "REPORT"
+      compare(page.matches.length, 1)
+      const location = find(page, item => item instanceof Ui.Dropdown && item.value === "remote")
+      location.changed("local")
+      tryCompare(app, "busy", false)
+      compare(page.side, "local")
+      press("Recover")
+      stack.currentItem.selected("file:///home/demo/Recovered%20files")
+      tryCompare(app, "busy", false)
+      compare(actions(), "state,versions,versions,preview-restore")
+      verify(!stack.currentItem.canSubmit)
+      compare(Backend.calls[3][4], "/home/demo/Recovered files")
+      press("Restore copy")
+      compare(actions(), "state,versions,versions,preview-restore,restore")
+      compare(Backend.calls[4][5], "reviewed")
+      compare(stack.depth, 1)
+      press("Close")
+      compare(closed.count, 1)
+    }
+
+    function test_cleanupRequiresReview() {
+      open("manage")
+      press("Versions")
+      const page = stack.currentItem
+      const age = find(page, item => item instanceof Ui.Dropdown && item.value === "90")
+      age.changed("180")
+      previewFails = true
+      press("Preview cleanup")
+      compare(app.problem, "Version changed")
+      compare(stack.currentItem, page)
+      previewFails = false
+      press("Preview cleanup")
+      verify(!stack.currentItem.canSubmit)
+      press("Back")
+      compare(actions(), "state,versions,preview-cleanup,preview-cleanup")
+      press("Preview cleanup")
+      press("Delete versions")
+      compare(Backend.calls[5].join(","), "cleanup,sample,remote,180,reviewed")
+      compare(stack.currentItem.heading, "Cleanup complete")
+    }
 
     function test_aboutChecksOnlyOnRequest() {
       open("about", null)
