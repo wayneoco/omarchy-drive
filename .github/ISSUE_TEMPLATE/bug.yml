@@ -1,0 +1,52 @@
+name: Bug report
+description: Report unexpected behavior with safe, reproducible details.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. [Report security problems privately](https://github.com/wayneoco/omarchy-drive/security/advisories/new).
+        Do not attach raw logs, credentials, configuration, state or cache files. Do not repeat destructive operations.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Installation, update or removal
+        - Dashboard or dialogs
+        - Account selection or browsing
+        - Transfer or scheduled sync
+        - Versions, restore or cleanup
+        - Read-only mount
+        - Writable mount or upload recovery
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Include Drive, rclone and Omarchy versions if known. Drive and rclone appear under About.
+      placeholder: Enter version numbers only, or say which are unknown.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps leading to the problem
+      description: Use invented names. Include the backend type and sync mode if relevant, not account names or paths.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual behavior
+      description: Include only a redacted error message if needed.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed sensitive details from the text and any screenshots.
+          required: true

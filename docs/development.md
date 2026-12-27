@@ -15,7 +15,9 @@
 
 ## Development
 
-Run the following from the repository root as a normal user:
+From the repository root, run `make help` to see the available targets. `make check` runs local checks on the working tree. `make release-check` also verifies a clean archive of committed `HEAD`; neither target creates a tag or mounts a filesystem. See [Contributing](../CONTRIBUTING.md) for prerequisites and the hands-on checklist.
+
+To run the checks individually and inspect per-function coverage, use the following commands as a normal user:
 
 ```sh
 go vet ./...

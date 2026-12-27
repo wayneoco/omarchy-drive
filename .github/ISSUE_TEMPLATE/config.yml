@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/wayneoco/omarchy-drive/security/advisories/new
+    about: Use private reporting for suspected vulnerabilities or unintended data exposure.
+  - name: Troubleshooting guide
+    url: https://github.com/wayneoco/omarchy-drive/blob/main/docs/troubleshooting.md
+    about: Check installation, sync, mount and upload recovery steps before reporting a bug.

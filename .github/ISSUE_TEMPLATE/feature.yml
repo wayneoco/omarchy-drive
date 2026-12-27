@@ -1,0 +1,25 @@
+name: Feature request
+description: Describe a task you want to accomplish with Drive.
+body:
+  - type: markdown
+    attributes:
+      value: This request is public. Use sample data instead of real accounts, file names or screenshots with personal information.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Explain your workflow and where it falls short today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good result look like?
+      description: Include alternatives you have considered or tried.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: File safety and recovery
+      description: If the change affects files, what should happen before an overwrite or deletion, or after an interruption?

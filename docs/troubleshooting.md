@@ -28,6 +28,6 @@ If Two-way reports missing listings or unexpected deletions, preserve both copie
 
 ## Report a problem
 
-For a reproducible, non-sensitive bug, [open an issue](https://github.com/wayneoco/omarchy-drive/issues/new). Include the Drive and rclone versions from **About**, your Omarchy version, the operation, what you expected and what happened. If possible, reproduce with disposable files.
+For a reproducible, non-sensitive bug, [choose the bug report form](https://github.com/wayneoco/omarchy-drive/issues/new/choose). Include the Drive and rclone versions from **About**, your Omarchy version, the operation, what you expected and what happened. If possible, reproduce with disposable files.
 
-**Remove private details first.** Do not share credentials, rclone configuration, account names, paths, filenames, raw logs, state or cache directories. Check screenshots for personal information. Do not post security-sensitive reports in a public issue.
+**Remove private details first.** Do not share credentials, rclone configuration, account names, paths, filenames, raw logs, state or cache directories. Check screenshots for personal information. [Report security-sensitive problems privately](../SECURITY.md).

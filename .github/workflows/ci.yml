@@ -127,4 +127,4 @@ jobs:
 
       - name: Test dialogs offscreen
         if: matrix.go == 'stable'
-        run: ./tests/ui.sh
+        run: make test-ui
