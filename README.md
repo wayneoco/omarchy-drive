@@ -43,4 +43,4 @@ Finish transfers, [resolve pending writes](docs/mounting.md#cache-and-interrupte
 
 This community plugin uses Go, QML, Quickshell and rclone. It is not an official Omarchy or rclone project.
 
-[Development and tests](docs/development.md) · [Report a problem safely](docs/troubleshooting.md#report-a-problem) · [MIT license](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Development and tests](docs/development.md) · [Report a bug](docs/troubleshooting.md#report-a-problem) · [Security policy](SECURITY.md) · [MIT license](LICENSE)
