@@ -1,5 +1,9 @@
 # Omarchy Drive
 
+[![CI](https://github.com/wayneoco/omarchy-drive/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/wayneoco/omarchy-drive/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/wayneoco/omarchy-drive)](https://github.com/wayneoco/omarchy-drive/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Browse cloud files, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses QML and Quickshell for the dashboard and dialogs, a Go worker for sync management, and rclone for file transfers. It is not an official Omarchy or rclone project.
 
 <img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing storage usage, transfer controls and folder sync schedules">
@@ -37,7 +41,7 @@ Authentication stays with rclone. See [Accounts](#accounts) for switching remote
 
 The UI is in English. Drive opens its dialogs in the Omarchy shell and uses the shell’s theme, buttons, dropdowns, switches and text fields. The installer builds the worker locally with Go and may download the pinned `golang.org/x/text` module for Unicode folder comparisons. No Python, PyGObject or GTK packages are required by Drive.
 
-From the repository root, run this as your normal user in an Omarchy desktop session, **without sudo**:
+Download and extract the source archive from the [latest release](https://github.com/wayneoco/omarchy-drive/releases/latest), or use a Git checkout. From the repository root, run these commands as your normal user in an Omarchy desktop session, **without sudo**:
 
 ```sh
 ./install.sh --check  # Optional: verify dependencies and remotes without installing
