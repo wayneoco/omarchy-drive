@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -162,94 +161,94 @@ func (j *mapping) hasFiles(path string) (bool, error) {
 }
 
 // Empty established trees may represent deletions; only new merges can wait.
-func (s *workerState) prepareMerge(j *mapping, reviewed bool) (bool, error) {
-	reason := "Cannot check both folders. Verify access and preview before retrying."
+func (s *workerState) prepareMerge(j *mapping, reviewed bool, started time.Time) (bool, error) {
+	reason, message := "listing", "Cannot check both folders. Verify access and preview before retrying."
 	local, err := j.hasFiles(j.Local)
 	if err == nil {
 		remote, err := j.hasFiles(j.remotePath())
 		if err == nil {
 			if !local && !remote {
 				j.Ready, j.Waiting, j.Failed, j.Blocked = true, true, new(bool), new(bool)
-				j.Last = time.Now().Unix()
+				j.Last, j.Reason = time.Now().Unix(), ""
 				return false, s.save()
 			}
 			if reviewed || !local || !remote {
 				return true, nil
 			}
-			reason = "Files appeared on both sides. Select the folder in Drive to preview the first merge."
+			reason, message = "both", "Files appeared on both sides. Select the folder in Drive to preview the first merge."
 		}
 	}
-	log, err := s.openLog(j)
-	if err != nil {
-		return false, err
-	}
-	_, err = log.WriteString(reason + "\n")
-	_ = log.Close()
-	if err != nil {
-		return false, err
-	}
-	return false, s.finish(j, false, reason)
+	return false, s.preflightFailure(j, started, reason, message)
 }
 
-func (s *workerState) openLog(j *mapping) (*os.File, error) {
-	return os.OpenFile(filepath.Join(s.dir, j.ID+".log"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0600)
-}
-
-func (s *workerState) finish(j *mapping, ok bool, message string) error {
-	s.Active, s.ActiveID, s.Progress = "", "", ""
-	j.Last = time.Now().Unix()
-	failed := !ok
-	j.Failed = &failed
-	if ok {
-		j.Waiting, j.Ready = false, true
-	} else {
-		j.Paused = true
-	}
-	entry, err := json.Marshal([]any{j.Last, filepath.Base(j.Local), ok, j.ID, j.Account.Name})
+func (s *workerState) transfer(j *mapping, args []string, started time.Time) error {
+	run, log, err := s.openLog(j)
 	if err != nil {
-		return err
-	}
-	s.History = append([]json.RawMessage{entry}, s.History[:min(len(s.History), 29)]...)
-	if err := s.save(); err != nil {
-		return err
-	}
-	notify(message)
-	return nil
-}
-
-func (s *workerState) transfer(j *mapping, args []string) error {
-	s.Active, s.ActiveID = j.Account.Name+":"+filepath.Base(j.Local), j.ID
-	if err := s.save(); err != nil {
-		return err
-	}
-	log, err := s.openLog(j)
-	if err != nil {
-		return err
+		return errors.Join(err, s.finish(j, nil, started, "transfer", ""))
 	}
 	defer log.Close()
-	args = append(args, "--stats", "2s", "--stats-one-line", "-v", "--retries", "1")
-	cmd := exec.Command("rclone", args...)
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
+	s.Active, s.ActiveID, s.ActiveRun = j.Account.Name+":"+filepath.Base(j.Local), j.ID, run
+	if err := s.save(); err != nil {
+		_ = os.Remove(log.Name())
 		return err
 	}
-	if err := cmd.Start(); err != nil {
-		return err
+	args = append(args, "--stats", "2s", "--stats-one-line", "--use-json-log", "--color", "NEVER", "-v", "--retries", "1")
+	cmd := exec.Command("rclone", args...)
+	stderr, err := cmd.StderrPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	const failure = "Transfer failed. Check Activity before retrying."
+	if err != nil {
+		_, _ = log.WriteString(err.Error() + "\n")
+		return errors.Join(err, s.finish(j, run, started, "transfer", failure))
 	}
 	blocked, readErr := s.captureProgress(stderr, log)
 	if readErr != nil {
 		_ = cmd.Process.Kill()
 	}
-	ok := cmd.Wait() == nil && readErr == nil
-	blocked = blocked && !ok
-	j.Blocked = &blocked
-	message := "Transfer failed. Check Activity before retrying."
-	if blocked {
-		message = "Deletion blocked. Select the folder in Drive → Preview & run to review."
-	} else if ok {
-		message = "Transfer complete"
+	reason, message := "transfer", failure
+	if cmd.Wait() == nil && readErr == nil {
+		reason, message = "", "Transfer complete"
+	} else if blocked {
+		reason, message = "deletions", "Deletion blocked. Select the folder in Drive → Preview & run to review."
 	}
-	return errors.Join(s.finish(j, ok, message), readErr)
+	return errors.Join(s.finish(j, run, started, reason, message), readErr)
+}
+
+// rclone reports null ETA and can omit counters. Keep known zeros distinct.
+type transferStats struct {
+	Bytes      *int64   `json:"bytes,omitempty"`
+	TotalBytes *int64   `json:"totalBytes,omitempty"`
+	Speed      *float64 `json:"speed,omitempty"`
+	ETA        *float64 `json:"eta,omitempty"`
+	Transfers  *int64   `json:"transfers,omitempty"`
+}
+
+func parseLogLine(line string) (text, progress string, stats *transferStats) {
+	var record struct {
+		Time, Level, Object, Msg string
+		Stats                    *transferStats
+	}
+	text = line
+	if json.Unmarshal([]byte(line), &record) == nil && (record.Msg != "" || record.Stats != nil) {
+		line = strings.TrimRight(record.Msg, "\n")
+		text = line
+		if record.Object != "" {
+			text = record.Object + ": " + text
+		}
+		if record.Level != "" {
+			text = strings.ToUpper(record.Level) + ": " + text
+		}
+		if record.Time != "" {
+			text = record.Time + " " + text
+		}
+		stats = record.Stats
+	}
+	if stats != nil || strings.Contains(line, " / ") && strings.Contains(line, "%") {
+		progress = tailText(strings.TrimSpace(line), 160)
+	}
+	return text, progress, stats
 }
 
 func (s *workerState) captureProgress(stderr io.Reader, log *os.File) (bool, error) {
@@ -258,7 +257,13 @@ func (s *workerState) captureProgress(stderr io.Reader, log *os.File) (bool, err
 	scanner := bufio.NewScanner(stderr)
 	scanner.Buffer(nil, limit)
 	for scanner.Scan() {
-		line := strings.ToValidUTF8(scanner.Text(), "�")
+		line, progress, stats := parseLogLine(strings.ToValidUTF8(scanner.Text(), "�"))
+		if strings.Contains(line, "Safety abort: too many deletes") {
+			blocked = true
+		}
+		if len(line) >= limit {
+			line = tailText(line, (limit-1)/4)
+		}
 		if size+len(line)+1 > limit {
 			if _, err := log.Seek(0, io.SeekStart); err != nil {
 				return blocked, err
@@ -273,11 +278,8 @@ func (s *workerState) captureProgress(stderr io.Reader, log *os.File) (bool, err
 			return blocked, err
 		}
 		size += n
-		if strings.Contains(line, "Safety abort: too many deletes") {
-			blocked = true
-		}
-		if strings.Contains(line, " / ") && strings.Contains(line, "%") {
-			s.Progress = tailText(strings.TrimSpace(line), 160)
+		if stats != nil || progress != "" {
+			s.Progress, s.Stats = progress, stats
 			if err := s.save(); err != nil {
 				return blocked, err
 			}

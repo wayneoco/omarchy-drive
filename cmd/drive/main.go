@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,6 +57,14 @@ func request(args []string) (any, error) {
 	switch action {
 	case "state":
 		return readState()
+	case "about":
+		return aboutInfo()
+	case "check-update":
+		return checkUpdate()
+	case "folder":
+		if len(args) == 1 {
+			return folderURL(args[0])
+		}
 	case "accounts":
 		return configured()
 	case "quota", "list", "mkdir":
@@ -108,12 +117,31 @@ func newMapping(raw string) (*mapping, error) {
 	return &j, nil
 }
 
+// Resolve the saved mapping, not a caller-supplied URL or command.
+func folderURL(id string) (string, error) {
+	s, err := readState()
+	if err != nil {
+		return "", err
+	}
+	j := s.find(id)
+	if j == nil {
+		return "", errors.New("Mapping no longer exists. Reopen Drive.")
+	}
+	if err := s.checkFolders(j, false); err != nil {
+		return "", errors.New("Cannot verify the local folder. Check its path and any mounted drives.")
+	}
+	return (&url.URL{Scheme: "file", Path: j.Local}).String(), nil
+}
+
 func transferLog(id string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	f, err := os.Open(filepath.Join(home, ".local/state/omarchy-drive", id+".log"))
+	f, err := os.OpenFile(filepath.Join(home, ".local/state/omarchy-drive", id+".log"), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", errors.New("This log is no longer available. Reopen Activity for recent transfers.")
+	}
 	if err != nil {
 		return "", err
 	}

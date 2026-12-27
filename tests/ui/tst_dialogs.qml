@@ -19,16 +19,21 @@ Item {
     property var app
     property var stack
     property bool previewFails
+    property var history
     SignalSpy { id: closed; signalName: "dismissed" }
 
     function init() {
       previewFails = false
+      history = []
       job = {id: "sample", account: remote, mode: "Backup", minutes: 15, local: "/local",
              remote: "Notes", ready: true, versions: true, exclude: ["*.tmp"], paused: false}
       Backend.calls = []
       Backend.reply = args => {
         switch (args[0]) {
-        case "state": return {jobs: [job], history: []}
+        case "state": return {jobs: [job], history: history}
+        case "log": return "contents of " + args[1]
+        case "about": return {version: "0.9.0", author: "Example", rclone: "rclone v1.76.0"}
+        case "check-update": return {available: true, version: "v0.10.0"}
         case "accounts": return [remote]
         case "list": return [{Name: "report.txt", IsDir: false, Size: 42},
                              {Name: "Notes", IsDir: true}, {Name: "../invalid", IsDir: true}]
@@ -77,6 +82,72 @@ Item {
     }
 
     function actions() { return Backend.calls.map(args => args[0]).join(",") }
+
+    function test_aboutChecksOnlyOnRequest() {
+      open("about", null)
+      compare(stack.currentItem.info.version, "0.9.0")
+      compare(actions(), "about")
+      press("Check for updates")
+      compare(actions(), "about,check-update")
+      verify(stack.currentItem.result.available)
+      compare(stack.currentItem.result.version, "v0.10.0")
+    }
+
+    function test_activityFiltersAndOpensIndividualLogs() {
+      history = [[300, "Notes", true, "sample", "fixture", {mode:"Backup", files:2, bytes:500, duration:4, log:"run-a"}],
+                 [200, "Notes", false, "sample", "fixture", {mode:"Backup", reason:"remote", log:"run-b"}],
+                 [100, "Other", true, "old"]]
+      open("activity")
+      const page = stack.currentItem
+      compare(page.rows.length, 3)
+      verify(page.summary(page.rows[0]).includes("2 files"))
+      const dropdown = find(page, item => item instanceof Ui.Dropdown)
+      dropdown.changed("fixture")
+      compare(page.rows.length, 2)
+      app.showLog(page.rows[1])
+      tryCompare(app, "busy", false)
+      verify(stack.currentItem.text.includes("contents of run-b"))
+      verify(stack.currentItem.warning.includes("credentials"))
+      press("Back")
+      compare(page.filter, "fixture")
+      app.showLog(page.rows[0])
+      tryCompare(app, "busy", false)
+      verify(stack.currentItem.text.includes("contents of run-a"))
+      press("Back")
+      dropdown.changed("gdrive")
+      compare(page.rows.length, 1)
+      app.showLog(page.rows[0])
+      tryCompare(app, "busy", false)
+      verify(stack.currentItem.warning.includes("shared log"))
+      verify(stack.currentItem.text.includes("contents of old"))
+    }
+
+    function test_scheduleAndRecovery() {
+      job = Object.assign({}, job, {last: 200, failed: true, paused: true, reason: "deletions"})
+      history = [[200, "Notes", false, job.id, "fixture", {log: "attempt", reason: "deletions"}],
+                 [100, "Notes", true, job.id, "fixture"]]
+      open("manage")
+      const summary = find(stack.currentItem, item => item instanceof Drive.FolderSummary)
+      compare(summary.lastSuccess, 100)
+      compare(summary.nextCheck, "Paused")
+      verify(find(stack.currentItem, item => item instanceof Label && item.visible && item.text.includes("Deletion limit")) !== null)
+      press("View log")
+      verify(stack.currentItem.text.includes("contents of attempt"))
+      compare(actions(), "state,log")
+    }
+
+    function test_scheduleDoesNotInventSuccess() {
+      job = Object.assign({}, job, {last: 200, waiting: true})
+      open("manage")
+      const summary = find(stack.currentItem, item => item instanceof Drive.FolderSummary)
+      compare(summary.lastSuccess, 0)
+      compare(summary.nextCheck, "Due at next timer check")
+      summary.job = Object.assign({}, job, {minutes: 0})
+      compare(summary.nextCheck, "Manual only")
+      const now = Math.floor(Date.now() / 1000)
+      summary.job = Object.assign({}, job, {last: now})
+      compare(summary.nextCheck, Qt.formatDateTime(new Date((now + 900) * 1000), "MMM d, hh:mm"))
+    }
 
     function test_removeNeedsConfirmation() {
       open("manage")
