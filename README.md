@@ -95,7 +95,24 @@ Use **Synced folders → select a mapping → Protections**. New mappings show t
 
 - **Exclusions**: one rclone glob per line, case-sensitive by default. Examples: `*.tmp`, `.git/**`, `node_modules/**`, `/.obsidian/workspace*.json`. A leading slash anchors the match to the mapping root. Patterns apply to both sides; excluded files are not cleaned up. Changing two-way exclusions requires a new baseline. The preview and confirmed transfer perform a fresh merge of included files, preferring newer copies. This can bring back previously deleted files. No automatic re-baseline on failure.
 - **Deletion review**: all two-way mappings, including existing ones, use `--max-delete 0` on the timer and **Sync now**. A blocked mapping pauses. Inspect **Activity**, then **Select folder → Preview & run**. A reviewed run allows up to 10% deletions, not just the files in the preview. Review promptly: contents can change. Resume separately after success. If the limit is exceeded, restore the missing files from an independent copy and reconcile both sides; do not force a run. Rclone also refuses changes to every file in a tree, including some single-file edits. Mirrors remain manual with a ten-file limit. These safeguards do not prevent overwrites.
-- **Version history**: checked by default on new mappings, off until selected for existing ones. When rclone replaces or deletes a destination file it can move the previous copy into a UTC-stamped directory on that same side. Local: `~/.local/state/omarchy-drive/versions/<mapping-id>/`. Remote: `<remote>:Omarchy Drive Versions/<mapping-id>/` (reserved). Protections shows the exact paths. No snapshots of unchanged files, no automatic expiry. Monitor quota and remove old versions manually. For recovery, pause the mapping and wait for any transfer to finish. Copy a version to a separate location for inspection, then restore the desired file and review the next run. History is not an independent backup.
+- **Version history**: checked by default on new mappings, off until selected for existing ones. When rclone replaces or deletes a destination file it can move the previous copy into a UTC-stamped directory on that same side. Local: `~/.local/state/omarchy-drive/versions/<mapping-id>/`. Remote: `<remote>:Omarchy Drive Versions/<mapping-id>/` (reserved). Protections shows the exact paths. There are no snapshots of unchanged files and no automatic expiry. History is not an independent backup.
+
+## Recover a previous file
+
+[Preview the version browser](versions.png)
+
+1. Open a mapped folder and choose **Versions**. Use **Remote** for files replaced by Backup or Mirror, **Local** for Download, and check both for Two-way. You can still browse earlier versions after turning versioning off or changing modes. The remote belongs to the mapping, not necessarily the selected dashboard account.
+2. Filter by file path. Each row shows when Drive archived the file (UTC), not when its contents were last edited. The count and total file sizes cover the selected side, not just search matches. These sizes can differ from billed storage. Cloud documents with unknown sizes are counted as skipped and excluded from recovery and cleanup.
+3. Click **Recover**, choose a separate, non-hidden folder inside your home directory outside all mapped folders, then review the source, size and destination. **Restore copy** saves a single file without overwriting existing files, changing the archive or running a sync.
+4. Inspect the copy. To put it back into sync, pause the mapping, wait for ongoing transfers to finish, keep a copy of the current file and replace it on the appropriate source side. Review **Preview & run** before resuming. A one-way sync can overwrite changes made only at the destination.
+
+The browser requires an existing mapping. Recover what you need before removing it. Removing a mapping leaves the archive on disk or on the remote, accessible at the paths above. Hidden filenames gain a `recovered-` prefix. The destination must support hard links so Drive can publish a complete copy without replacing a file.
+
+## Clean up old versions
+
+Choose **Local** or **Remote**, select an age (30, 90, 180 or 365 days) and click **Preview cleanup**. Drive lists up to ten of the oldest eligible archived files, based on the UTC archive date. **The search filter does not limit cleanup.** Check every path before choosing **Delete versions**. Repeat to review another batch. There is no background deletion or saved expiry policy.
+
+Only regular files under recognized timestamped archive folders are eligible. For oversized archives, unsupported names or links, inspect the archive directly. Drive checks the mapping and candidate metadata again before acting. Avoid modifying the archive from another device during recovery or cleanup: remote changes and deletions are not atomic. If an operation stops, reopen Versions to check what remains. Deletion may be permanent, and a provider’s trash may continue to use space. Empty directories are left alone.
 
 ## Development
 

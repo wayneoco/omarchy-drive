@@ -61,6 +61,8 @@ func request(args []string) (any, error) {
 		return aboutInfo()
 	case "check-update":
 		return checkUpdate()
+	case "versions", "preview-restore", "restore", "preview-cleanup", "cleanup":
+		return versionRequest(action, args)
 	case "folder":
 		if len(args) == 1 {
 			return folderURL(args[0])

@@ -37,6 +37,7 @@ Scope {
     property var pending: null
     readonly property bool busy: pending !== null
     property string problem: ""
+    property bool applying: false
 
     function call(args, success) {
       if (busy) return
@@ -50,6 +51,7 @@ Scope {
       onExited: code => {
         const done = app.pending
         app.pending = null
+        app.applying = false
         let data
         try { data = JSON.parse(output.text) } catch (e) { app.problem = "Drive did not respond. Check the installation."; return }
         if (code !== 0 || data?.error) app.problem = data?.error || "Drive operation failed."
@@ -119,6 +121,31 @@ Scope {
       })
     }
 
+    function recoverVersion(job, side, entry) {
+      push(localPage, {file: false, recovering: true, choose: dir => {
+        const args = [job.id, side, JSON.stringify(entry), dir]
+        call(["preview-restore"].concat(args), preview => {
+          confirm("Restore a copy?", preview.text, "Restore copy", () =>
+            applyVersion("restore", args, preview.fingerprint), "Existing files cannot be overwritten. The archived version stays in place.")
+        })
+      }})
+    }
+    function reviewCleanup(job, side, days) {
+      const args = [job.id, side, String(days)]
+      call(["preview-cleanup"].concat(args), preview => {
+        confirm("Delete old versions?", preview.text, "Delete versions", () =>
+          applyVersion("cleanup", args, preview.fingerprint), "Only the listed archived files will be deleted. This cannot be undone.")
+      })
+    }
+    function applyVersion(action, args, fingerprint) {
+      if (busy) return
+      applying = true
+      call([action].concat(args, [fingerprint]), message => {
+        pages.clear(StackView.Immediate)
+        confirm(action === "restore" ? "Copy restored" : "Cleanup complete", message, "Close", () => shell.dismissed())
+      })
+    }
+
     function guidance(reason) {
       switch (reason) {
       case "local": return "Check that the original folder is mounted and accessible. If it was replaced, create a new mapping."
@@ -179,6 +206,7 @@ Scope {
 
     Component { id: aboutPage; About { app: shell.dialogWindow } }
     Component { id: activityPage; Activity { app: shell.dialogWindow } }
+    Component { id: versionsPage; Versions { app: shell.dialogWindow } }
     Component { id: browserPage; Browser { app: shell.dialogWindow } }
     Component { id: protectionPage; Protections { app: shell.dialogWindow } }
     Component { id: settingsPage; SyncSettings { app: shell.dialogWindow } }
@@ -219,6 +247,7 @@ Scope {
       ColumnLayout {
         id: picker
         required property bool file
+        property bool recovering: false
         required property var choose
         property string path: ""
         function selected(url) {
@@ -236,7 +265,7 @@ Scope {
           else folderDialog.open()
         }
         Label {
-          text: picker.path || (shell.request.action === "download" ? "Choose where to save the download." : shell.request.action === "add" ? "Choose the local folder to sync." : "Choose what to upload to " + app.account.name + ":")
+          text: picker.path || (picker.recovering ? "Choose a folder inside your home directory, outside synced and hidden folders. Drive will preview the destination first." : shell.request.action === "download" ? "Choose where to save the download." : shell.request.action === "add" ? "Choose the local folder to sync." : "Choose what to upload to " + app.account.name + ":")
           textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
         }
         DriveButton { visible: !!picker.path; text: "Change…"; onClicked: picker.file ? fileDialog.open() : folderDialog.open() }
@@ -275,6 +304,7 @@ Scope {
           Layout.fillWidth: true; spacing: 6
           DriveButton { text: "Edit sync"; onClicked: app.settings(details.job) }
           DriveButton { text: "Protections"; onClicked: app.protections(details.job, false) }
+          DriveButton { text: "Versions"; onClicked: app.push(versionsPage, {job: details.job}) }
           DriveButton { text: details.job.paused ? "Resume" : "Pause"; enabled: !details.job.failed; onClicked: app.finish([details.job.paused ? "resume" : "pause", details.job.id]) }
           DriveButton { text: "View log"; visible: !!details.latest; onClicked: app.showLog(details.latest) }
           DriveButton { text: "Remove mapping"; quiet: true; foreground: Commons.Color.urgent; onClicked: app.confirm("Remove mapping?", app.describe(details.job) + "\n\nBoth folders and their contents will remain.", "Remove", () => app.finish(["remove", details.job.id])) }
@@ -338,7 +368,7 @@ Scope {
       palette.light: app.surface
       palette.dark: app.surface
       Shortcut { sequence: "Alt+Left"; onActivated: app.back() }
-      Shortcut { sequence: "Escape"; onActivated: shell.dismissed() }
+      Shortcut { sequence: "Escape"; enabled: !app.applying; onActivated: shell.dismissed() }
       ColumnLayout {
         anchors.fill: parent
         spacing: 14
@@ -374,6 +404,7 @@ Scope {
           }
           DriveButton {
             id: cancel
+            enabled: !app.applying
             anchors.right: submitButton.visible ? submitButton.left : parent.right
             anchors.rightMargin: submitButton.visible ? 6 : 0
             visible: submitButton.text !== "Close"
@@ -385,6 +416,7 @@ Scope {
             id: submitButton
             anchors.right: parent.right
             text: app.page?.actionLabel || ""; visible: !!text; primary: true
+            horizontalPadding: app.width < 440 ? 6 : 12
             readonly property real available: parent.width - cancel.width - (backButton.visible ? backButton.width + 6 : 0) - 6
             width: Math.max(0, Math.min(available, Math.max(implicitWidth, app.width < 440 ? 0 : 125)))
             enabled: !app.busy && (app.page?.canSubmit ?? true)
