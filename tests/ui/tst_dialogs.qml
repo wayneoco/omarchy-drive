@@ -32,6 +32,7 @@ Item {
       mounted = false
       mountInfo = {writable: false, recovery: false, pending: 0, uploading: 0, cacheBytes: 0, problem: "", cacheMax: 5, reserve: 2}
       job = {id: "sample", account: remote, mode: "Backup", minutes: 15, local: "/local",
+             identity: ["9007199254740993", "18446744073709551615"],
              remote: "Notes", ready: true, versions: true, exclude: ["*.tmp"], paused: false}
       Backend.calls = []
       Backend.reply = args => {
@@ -530,7 +531,9 @@ Item {
       press("Apply & run")
       compare(actions(), "state,preview,preview,start")
       compare(Backend.calls[3][2], Backend.calls[2][2])
-      compare(JSON.parse(Backend.calls[3][2])[2], false)
+      const payload = JSON.parse(Backend.calls[3][2])
+      compare(payload[2], false)
+      compare(payload[0].identity, ["9007199254740993", "18446744073709551615"])
     }
 
     function test_failedPreviewStopsTransfer() {

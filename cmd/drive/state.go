@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -94,6 +95,32 @@ func decodeStrict(raw []byte, dst any) error {
 	return nil
 }
 
+// QML parses JSON numbers as doubles. Only the dialog wire format uses
+// decimal strings; persistence and filesystem comparisons stay uint64.
+type dialogMapping struct {
+	*mapping
+	Identity []string `json:"identity"`
+}
+
+func forDialog(j *mapping) dialogMapping {
+	return dialogMapping{j, []string{strconv.FormatUint(j.Identity[0], 10), strconv.FormatUint(j.Identity[1], 10)}}
+}
+
+func dialogState() (any, error) {
+	s, err := readState()
+	if err != nil {
+		return nil, err
+	}
+	jobs := make([]dialogMapping, len(s.Jobs))
+	for i, j := range s.Jobs {
+		jobs[i] = forDialog(j)
+	}
+	return struct {
+		*workerState
+		Jobs []dialogMapping `json:"jobs"`
+	}{s, jobs}, nil
+}
+
 // Only state loaded from disk may omit the account, not a new mapping or review.
 func decodeMapping(raw []byte, legacy bool) (mapping, error) {
 	var j mapping
@@ -114,10 +141,33 @@ func decodeMapping(raw []byte, legacy bool) (mapping, error) {
 	if legacy && fields["account"] == nil {
 		j.Account = legacyAccount
 	}
-	if err := decodeStrict(raw, &j); err != nil {
+	// Accept numeric pairs from disk and existing callers. Never recover a
+	// rounded value by substituting the current folder or stored mapping.
+	input := struct {
+		*mapping
+		Identity []json.RawMessage `json:"identity"`
+	}{mapping: &j}
+	if err := decodeStrict(raw, &input); err != nil {
 		return j, err
 	}
-	if !j.Account.valid() || len(j.Identity) != 2 || !safeComponent(j.ID) || j.Baseline != "" && !safeComponent(j.Baseline) {
+	if len(input.Identity) != 2 {
+		return j, errors.New("Invalid mapping identity")
+	}
+	quoted := input.Identity[0][0] == '"'
+	for _, part := range input.Identity {
+		text := string(part)
+		if quoted {
+			if legacy || json.Unmarshal(part, &text) != nil {
+				return j, errors.New("Invalid mapping identity")
+			}
+		}
+		n, err := strconv.ParseUint(text, 10, 64)
+		if err != nil || strconv.FormatUint(n, 10) != text {
+			return j, errors.New("Invalid mapping identity")
+		}
+		j.Identity = append(j.Identity, n)
+	}
+	if !j.Account.valid() || !safeComponent(j.ID) || j.Baseline != "" && !safeComponent(j.Baseline) {
 		return j, errors.New("Invalid mapping identity")
 	}
 	if j.LastSuccess < 0 {

@@ -69,7 +69,7 @@ func request(args []string) (any, error) {
 			return diagnose(), nil
 		}
 	case "state":
-		return readState()
+		return dialogState()
 	case "interruption":
 		if len(args) == 0 {
 			return interruption("")
@@ -113,7 +113,11 @@ func request(args []string) (any, error) {
 		}
 	case "draft":
 		if len(args) == 1 {
-			return newMapping(args[0])
+			j, err := newMapping(args[0])
+			if err != nil {
+				return nil, err
+			}
+			return forDialog(j), nil
 		}
 	case "preview":
 		if len(args) == 2 {

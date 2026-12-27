@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,8 @@ func TestDialogPreviewUsesOriginalIdentity(t *testing.T) {
 	mustTest(t, err)
 	var draft testObject
 	mustTest(t, json.Unmarshal([]byte(cliJSON(value)), &draft))
+	ids := testIdentity(t, f.local)
+	checkJSON(t, draft["identity"], []string{strconv.FormatUint(ids[0], 10), strconv.FormatUint(ids[1], 10)})
 	draft["versions"], draft["exclude"] = true, []string{}
 	args := []string{"preview", "add", cliJSON(draft)}
 	text, err := request(args)
