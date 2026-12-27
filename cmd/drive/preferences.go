@@ -66,7 +66,7 @@ func savePreferences(raw string) error {
 		return err
 	}
 	return withWorkerLock(func(s *workerState) error {
-		if s.Active != "" {
+		if s.hasTransfer() {
 			return errors.New("Resolve the interrupted transfer before changing preferences.")
 		}
 		return saveJSON(s.dir, "preferences", p)

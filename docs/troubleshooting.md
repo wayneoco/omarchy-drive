@@ -23,9 +23,17 @@ Run `./install.sh --check` from the extracted release as your normal desktop use
 
 If an update failed, check the [rollback and recovery instructions](installation.md#if-installation-fails) before retrying. If installation completed but the shell did not register Drive, restart the shell with `omarchy restart shell`. If Drive is still missing, run `omarchy bar put community.omarchy-drive --section right`. Do not install a second copy under another plugin ID.
 
-If Drive reports an active transfer, wait for it to finish. If it reports an interruption, inspect **Activity** and the affected folders before continuing. Do not remove a lock file or edit `state.json` to bypass an installation check.
+If Drive reports an active transfer, wait for it to finish. Do not remove a lock file or edit `state.json` to bypass an installation check.
+
+## A stopped transfer still appears to be running
+
+After a crash, reopen the dashboard. If Drive can take the transfer lock and finds an unfinished record, choose **Transfer interrupted → Review…**. Confirm **Mark interrupted** only after checking that the original transfer has stopped. This does not start, resume or undo a transfer. Affected mappings pause for review. Check **Activity** and compare both folders before retrying; one-time transfers skip existing files. Older transfers may have no individual log.
+
+A scheduled check or a **Sync now** batch that encounters an interruption records it instead of starting transfers. Other actions, such as switching accounts, do not clear the record. If Drive is still busy or the record changed while you were reviewing it, reopen the dashboard after the worker exits. If Drive cannot identify the affected mapping, preserve the state directory and logs and seek help. For pending mount uploads, use **Mounts → Recover…** instead.
 
 ## A scheduled folder is not updating
+
+If changing a schedule fails, check the saved mode and schedule before retrying. A failed timer command leaves the previous mapping in place and does not start the reviewed transfer. The user manager may have applied part of the timer change. Run `./install.sh --doctor` and check the timer before assuming the old schedule is still running.
 
 1. Open the folder in Drive. Check the schedule, the last successful transfer and whether the mapping is paused. **Waiting for files** is normal for a new empty Two-way mapping.
 2. Check **Mounts**. A writable session or pending recovery holds transfers for that account. Finish uploads and unmount before expecting sync to resume.

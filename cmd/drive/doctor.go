@@ -54,7 +54,7 @@ func diagnose() diagnostic {
 		return d
 	}
 	d.State = "ok"
-	if s.Active != "" || s.ActiveRun != nil || s.ActiveID != "" {
+	if s.hasTransfer() {
 		d.State = "interrupted"
 	}
 	d.Scheduled = s.scheduled()

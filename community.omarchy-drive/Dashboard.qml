@@ -45,7 +45,7 @@ ColumnLayout {
     return t(width < Style.space(345) ? "shortInterval" : "interval").arg(Commons.I18n.formatNumber(minutes))
   }
   function status(job) {
-    if (info.active_id === job.id) return t("syncing")
+    if (info.active_id === job.id) return t(info.interrupted ? "interrupted" : "syncing")
     if (job.blocked) return t("blocked")
     if (job.failed) return t("failed")
     if (job.paused) return t("paused")
@@ -194,14 +194,14 @@ ColumnLayout {
   }
   ColumnLayout {
     id: transfer
-    readonly property var stats: panel.info.stats
+    readonly property var stats: panel.info.interrupted ? null : panel.info.stats
     readonly property bool twoWay: panel.info.active_run?.mode === "Two-way"
     readonly property bool hasBytes: panel.known(stats?.bytes)
     readonly property bool hasSpeed: panel.known(stats?.speed)
     readonly property bool hasEta: panel.known(stats?.eta)
     readonly property bool hasTotal: hasBytes && panel.known(stats.totalBytes) && stats.totalBytes > 0
     readonly property real percent: hasTotal ? Math.min(100, stats.bytes * 100 / stats.totalBytes) : 0
-    visible: !!panel.info.active
+    visible: !!panel.info.active || !!panel.info.interrupted
     Layout.fillWidth: true
     spacing: Style.space(5)
     RowLayout {
@@ -209,7 +209,7 @@ ColumnLayout {
       Label {
         Layout.fillWidth: true
         color: panel.accent
-        text: panel.info.stopping ? panel.t(transfer.twoWay ? "finishing" : "stopping").arg(panel.info.active || "")
+        text: panel.info.interrupted ? panel.t("interrupted") : panel.info.stopping ? panel.t(transfer.twoWay ? "finishing" : "stopping").arg(panel.info.active || "")
             : panel.info.active_run?.log ? panel.info.active : panel.t("busy").arg(panel.info.active || "")
         elide: Text.ElideMiddle
       }
@@ -219,15 +219,15 @@ ColumnLayout {
         text: panel.t("percent").arg(Commons.I18n.formatNumber(Math.floor(transfer.percent)))
       }
       Tap {
-        visible: !!panel.info.active_run?.log && !panel.info.stopping
+        visible: !!panel.info.interrupted || (!!panel.info.active_run?.log && !panel.info.stopping)
         implicitWidth: stopLabel.implicitWidth + Style.space(18)
         implicitHeight: Style.space(28)
         resting: Qt.alpha(Commons.Color.urgent, 0.10)
         Accessible.role: Accessible.Button
         Accessible.name: stopLabel.text
         Accessible.onPressAction: clicked()
-        onClicked: panel.request("stop", panel.info.active_run.log)
-        Label { id: stopLabel; anchors.centerIn: parent; text: panel.t(transfer.twoWay ? "pauseAfter" : "stop"); color: Commons.Color.urgent }
+        onClicked: panel.info.interrupted ? panel.request("interruption", panel.info.interrupted) : panel.request("stop", panel.info.active_run.log)
+        Label { id: stopLabel; anchors.centerIn: parent; text: panel.t(panel.info.interrupted ? "reviewInterrupted" : transfer.twoWay ? "pauseAfter" : "stop"); color: Commons.Color.urgent }
       }
     }
     RowLayout {
@@ -278,7 +278,7 @@ ColumnLayout {
       Metric { text: transfer.hasEta ? panel.etaText(transfer.stats.eta) : "" }
     }
     Label {
-      visible: !metrics.visible && !!panel.info.progress
+      visible: !panel.info.interrupted && !metrics.visible && !!panel.info.progress
       Layout.fillWidth: true
       color: panel.muted; font.pixelSize: Style.font.bodySmall
       text: panel.info.progress || ""
@@ -370,7 +370,7 @@ ColumnLayout {
     Item { Layout.fillWidth: true }
     Action {
       action: "all"; glyph: "󰑐"; strong: true
-      enabled: panel.canSync && !panel.info.active
+      enabled: panel.canSync && !panel.info.active && !panel.info.active_id && !panel.info.active_run
       Layout.fillWidth: true; Layout.preferredWidth: Style.space(146); Layout.maximumWidth: Style.space(146)
     }
   }

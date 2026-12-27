@@ -54,13 +54,35 @@ BarWidget {
       }
     }
   }
-  onPopupOpenChanged: if (popupOpen) refresh()
+  readonly property bool hasTransfer: !!info.active || !!info.active_id || !!info.active_run
+  property string interrupted: ""
+  onPopupOpenChanged: {
+    interrupted = ""
+    if (popupOpen) {
+      refresh()
+      if (hasTransfer) probe.running = true
+    }
+  }
+  Process {
+    id: probe
+    command: [root.folder + "drive", "rpc", "interruption"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        if (!root.popupOpen || !root.hasTransfer) return
+        try {
+          const token = JSON.parse(text)
+          if (typeof token === "string") root.interrupted = token
+        } catch (e) { console.warn("Unable to check Drive transfer") }
+      }
+    }
+  }
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   FileView {
     path: Quickshell.env("HOME") + "/.local/state/omarchy-drive/state.json"
     watchChanges: true
     onFileChanged: reload()
     onLoaded: {
+      root.interrupted = ""
       try { root.info = JSON.parse(text()) } catch (e) { console.warn("Invalid Drive state") }
     }
   }
@@ -86,7 +108,7 @@ BarWidget {
     id: icon
     anchors.fill: parent
     bar: root.bar
-    text: root.info.active ? "󰓦" : root.failed || root.offline ? "󰅟" : root.info.jobs.some(j => j.paused) ? "󰏤" : root.google ? "󰊶" : "󰅧"
+    text: root.hasTransfer ? "󰓦" : root.failed || root.offline ? "󰅟" : root.info.jobs.some(j => j.paused) ? "󰏤" : root.google ? "󰊶" : "󰅧"
     active: root.failed || root.offline
     tooltipText: strings.t("title")
     onPressed: root.popupOpen = !root.popupOpen
@@ -104,6 +126,7 @@ BarWidget {
       id: dashboard
       anchors.fill: parent
       info: Object.assign({}, root.info, {
+        interrupted: root.interrupted,
         stopping: root.stoppingRun !== "" && root.stoppingRun === root.info.active_run?.log,
         jobs: root.info.jobs.filter(j => j.account?.name === root.info.account?.name && j.account?.type === root.info.account?.type)
       })

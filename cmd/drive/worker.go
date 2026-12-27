@@ -22,8 +22,13 @@ func setTimer(enabled bool) error {
 
 func worker(action string, args ...string) error {
 	err := withWorkerLock(func(s *workerState) error {
-		if s.Active != "" {
-			return s.interrupted()
+		if s.hasTransfer() {
+			// A timer tick or batch still records the interruption instead of
+			// running jobs. Never acknowledge an unrelated edit as successful.
+			if action == "due" || action == "all" {
+				return s.interrupted()
+			}
+			return errors.New("Transfer interrupted. Reopen Drive and choose Review before continuing.")
 		}
 		switch action {
 		case "due", "all", "once", "add", "run", "retry", "settings":
@@ -194,11 +199,6 @@ func (s *workerState) applyReview(action, raw string) error {
 			return err
 		}
 	}
-	if draft.Minutes != 0 && (current == nil || current.Minutes == 0) {
-		if err := setTimer(true); err != nil {
-			return err
-		}
-	}
 	var original mapping
 	if current == nil {
 		current = &draft
@@ -207,17 +207,24 @@ func (s *workerState) applyReview(action, raw string) error {
 		original = *current
 		*current = draft
 	}
+	// Do not publish a changed mode or reset a baseline until systemd has
+	// accepted the timer change. The worker lock excludes concurrent ticks.
+	enable := draft.Minutes != 0 && original.Minutes == 0
+	disable := action == "settings" && original.Minutes != 0 && !s.scheduled()
+	if enable || disable {
+		if err := setTimer(enable); err != nil {
+			return errors.Join(errors.New("Settings not saved. Check the sync timer with ./install.sh --doctor before retrying."), err)
+		}
+	}
 	if action != "run" {
 		if err := s.save(); err != nil {
+			if enable || disable {
+				return errors.Join(errors.New("Timer changed but settings were not saved. Run ./install.sh --doctor."), err)
+			}
 			return err
 		}
 	}
 	if action == "settings" {
-		if original.Minutes != 0 && !s.scheduled() {
-			if err := setTimer(false); err != nil {
-				return err
-			}
-		}
 		if original.Mode == current.Mode {
 			if s.prefs.Notifications != "issues" {
 				notify("Sync schedule saved.")

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -90,9 +92,36 @@ func (s *workerState) clearActive() {
 	s.ActiveRun, s.Stats = nil, nil
 }
 
+// The dashboard checks for an abandoned record only when opened. A live
+// transfer holds the lock. Bind confirmation to the exact reviewed snapshot,
+// including older records that have no per-attempt log identifier.
+func interruption(expected string) (string, error) {
+	var token string
+	err := withWorkerLock(func(s *workerState) error {
+		if s.hasTransfer() {
+			raw, err := json.Marshal(s)
+			if err != nil {
+				return err
+			}
+			token = fmt.Sprintf("%x", sha256.Sum256(raw))
+		}
+		if expected == "" {
+			return nil
+		}
+		if expected != token {
+			return errors.New("Transfer changed. Reopen Drive to check its status.")
+		}
+		return s.interrupted()
+	})
+	return token, err
+}
+
 func (s *workerState) interrupted() error {
-	const message = "Interrupted transfer. Review the affected folder before retrying."
 	j := s.find(s.ActiveID)
+	if (s.ActiveID == "manual" && j != nil) || (s.ActiveID != "manual" && j == nil && len(s.Jobs) > 0) {
+		return errors.New("Cannot identify the interrupted mapping. Preserve Drive state and check the transfer log before continuing.")
+	}
+	const message = "Interrupted transfer. Review the affected folder before retrying."
 	run := s.ActiveRun
 	if run != nil && runLogName.MatchString(run.Log) {
 		if s.ActiveID == "manual" {

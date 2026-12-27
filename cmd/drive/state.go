@@ -13,6 +13,7 @@ import (
 
 type workerState struct {
 	dir          string
+	lock         *os.File // borrowed for the duration of withWorkerLock
 	prefs        preferences
 	scheduledRun bool
 	stopBatch    bool
@@ -151,12 +152,17 @@ func workerDir() (string, error) {
 	return filepath.Join(home, ".local/state/omarchy-drive"), nil
 }
 
+func (s *workerState) hasTransfer() bool {
+	return s.Active != "" || s.ActiveID != "" || s.ActiveRun != nil
+}
+
 func withWorkerLock(fn func(*workerState) error) error {
-	return withDriveLock(func() error {
+	return withLockFile(func(lock *os.File) error {
 		s, err := readState()
 		if err != nil {
 			return err
 		}
+		s.lock = lock
 		return fn(s)
 	})
 }
@@ -164,6 +170,10 @@ func withWorkerLock(fn func(*workerState) error) error {
 // Releasing an existing read-only mount must remain possible even if mapping
 // state is unreadable. Keep it serialized with transfers and installation.
 func withDriveLock(fn func() error) error {
+	return withLockFile(func(*os.File) error { return fn() })
+}
+
+func withLockFile(fn func(*os.File) error) error {
 	dir, err := workerDir()
 	if err != nil {
 		return err
@@ -182,7 +192,7 @@ func withDriveLock(fn func() error) error {
 		}
 		return err
 	}
-	return fn()
+	return fn(lock)
 }
 
 func readState() (*workerState, error) {

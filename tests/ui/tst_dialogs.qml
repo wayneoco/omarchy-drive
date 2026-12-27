@@ -37,6 +37,8 @@ Item {
       Backend.reply = args => {
         switch (args[0]) {
         case "state": return {jobs: [job], history: history, active: activeRun ? "fixture:Notes" : "", active_id: activeRun ? job.id : "", active_run: activeRun}
+        case "interruption": return previewFails ? "changed" : job.id
+        case "resolve-interruption": return null
         case "stop": return previewFails ? {error: "Transfer ended"} : null
         case "log": return "contents of " + args[1]
         case "preferences": return {upload: 512, download: 0, notifications: "manual"}
@@ -245,6 +247,26 @@ Item {
       press("Refresh")
       verify(visibleButton("Unmount").enabled)
       compare(actions(), "mounts,mounts,mounts,mounts")
+    }
+
+    function test_interruption_data() {
+      return [{tag: "compact", width: 370, height: 430}, {tag: "desktop", width: 526, height: 444}]
+    }
+
+    function test_interruption(data) {
+      activeRun = {mode: "Backup", log: job.id}
+      open("interruption")
+      app.width = data.width
+      app.height = data.height
+      compare(stack.currentItem.heading, "Transfer interrupted")
+      verify(stack.currentItem.text.includes("fixture:Notes"))
+      verify(stack.currentItem.text.includes("pause"))
+      verify(!stack.currentItem.canSubmit)
+      compare(actions(), "state,interruption")
+      press("Mark interrupted")
+      tryCompare(closed, "count", 1)
+      compare(actions(), "state,interruption,resolve-interruption")
+      compare(Backend.calls[2][1], job.id)
     }
 
     function test_stopConfirmation() {

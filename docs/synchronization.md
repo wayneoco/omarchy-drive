@@ -34,6 +34,8 @@ Open **Activity**, select the latest failed or stopped run for a paused mapping,
 
 Drive checks that the mapping and failed attempt still match at preview and execution. If they change, reopen Activity. A successful retry leaves the mapping paused until you choose **Resume**. Older shared logs and removed mappings do not offer retries. For one-time transfers, select the original account and choose both locations again; inspect the destination first because existing files are skipped.
 
+If a crash leaves a transfer showing as active, reopen the dashboard and follow the [interrupted transfer instructions](troubleshooting.md#a-stopped-transfer-still-appears-to-be-running). Marking an interruption never retries the transfer.
+
 ## Stop a transfer
 
 During a transfer, open the dashboard and check the remote, folder and mode before confirming. Choose **Keep running** to dismiss the prompt without changing anything. A confirmation only applies to that attempt. Previews, archive recovery and cleanup are not controlled by these buttons.

@@ -83,7 +83,7 @@ func preview(action string, args ...string) (string, error) {
 	}
 	var text string
 	err := withWorkerLock(func(s *workerState) error {
-		if s.Active != "" {
+		if s.hasTransfer() {
 			return errors.New("Interrupted transfer. Review the affected folder before retrying.")
 		}
 		j, _, err := s.draft(action, args[0])
@@ -205,6 +205,9 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 	}
 	args = append(args, "--stats", "2s", "--stats-one-line", "--use-json-log", "--color", "NEVER", "-v", "--retries", "1")
 	cmd := exec.Command("rclone", s.prefs.transferArgs(args)...)
+	// Keep the same flock held if the worker dies before rclone exits. A
+	// recovery request must not mistake an orphaned transfer for an idle one.
+	cmd.ExtraFiles = []*os.File{s.lock}
 	stderr, err := cmd.StderrPipe()
 	if err == nil {
 		err = cmd.Start()
