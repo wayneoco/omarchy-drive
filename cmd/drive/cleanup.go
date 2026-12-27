@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -90,12 +89,8 @@ func removeVersion(root, side string, entry versionEntry) error {
 	if side == "remote" {
 		// Earlier deletions may take time. Recheck this object and duplicate
 		// paths immediately before each delete, not just at batch approval.
-		current, err := listRemoteVersions(root)
-		if err != nil {
+		if err := recheckRemoteVersion(root, entry); err != nil {
 			return err
-		}
-		if !slices.Contains(current, entry) {
-			return errVersionChanged
 		}
 		// deletefile takes one literal object. Never purge a directory or apply a wildcard.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

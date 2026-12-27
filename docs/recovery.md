@@ -11,6 +11,8 @@
 3. Click **Recover**, choose a separate, non-hidden folder inside your home directory outside all mapped folders, then review the source, size and destination. **Restore copy** saves a single file without overwriting existing files, changing the archive or running a sync.
 4. Inspect the copy. To put it back into sync, pause the mapping, wait for ongoing transfers to finish, keep a copy of the current file and replace it on the appropriate source side. Review **Preview & run** before resuming. A one-way sync can overwrite changes made only at the destination.
 
+For a remote restore, Drive checks the archive again after downloading, before the copy appears. If the file is missing, its reported size, modification time or object ID changed, or Drive cannot verify the listing, the restore stops. Reopen Versions and preview again. This extra listing can take time. It compares metadata, not file contents: a replacement with identical reported metadata can go undetected. Avoid editing the archive during recovery.
+
 The browser requires an existing mapping. Recover what you need before removing it. Removing a mapping leaves the archive on disk or on the remote, accessible at the paths above. Hidden filenames gain a `recovered-` prefix. The destination must support hard links so Drive can publish a complete copy without replacing a file.
 
 ## Clean up old versions
