@@ -44,6 +44,12 @@ ruby tests/docs.rb
 
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 
+### Folder identity and deletion limits
+
+`rpc draft` and `rpc state` return the device and inode in `identity` as two decimal strings. Keep them opaque through Qt preview, approval and retry: JavaScript numbers cannot represent every 64-bit integer. The worker decodes the pair before comparing it with the saved mapping and filesystem. The on-disk mapping format still uses numeric values and needs no migration.
+
+The worker integration tests use local aliases to exercise Mirror at 9, 10 and 11 extra files, reviewed Two-way deletions at 9%, 10% and 11% in each direction, and changes after preview. They also check unattended and retry limits, exclusions, archived copies and oversized preview refusal. Run `go test -count=1 ./cmd/drive -run 'Deletion|OversizedPreview|DialogIdentity'` with rclone installed. Never substitute personal folders or accounts.
+
 ## CI and releases
 
 Pull requests, release tags and weekly scheduled runs exercise two Linux configurations: **Go 1.23 with rclone 1.76.0** and **stable Go with rclone 1.76.1**. Both jobs verify the rclone archive checksum, build and vet the worker, run race-enabled tests and verify the source archive. The stable job also checks formatting, shell syntax, ShellCheck, plugin metadata, release rules and offscreen dialogs. Coverage is informational, not a release threshold.
