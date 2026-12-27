@@ -12,15 +12,17 @@ import (
 )
 
 type workerState struct {
-	dir       string
-	Account   *Account          `json:"account"`
-	Jobs      []*mapping        `json:"jobs"`
-	History   []json.RawMessage `json:"history"`
-	Active    string            `json:"active,omitempty"`
-	ActiveID  string            `json:"active_id,omitempty"`
-	Progress  string            `json:"progress,omitempty"`
-	Stats     *transferStats    `json:"stats,omitempty"`
-	ActiveRun *activeRun        `json:"active_run,omitempty"`
+	dir          string
+	prefs        preferences
+	scheduledRun bool
+	Account      *Account          `json:"account"`
+	Jobs         []*mapping        `json:"jobs"`
+	History      []json.RawMessage `json:"history"`
+	Active       string            `json:"active,omitempty"`
+	ActiveID     string            `json:"active_id,omitempty"`
+	Progress     string            `json:"progress,omitempty"`
+	Stats        *transferStats    `json:"stats,omitempty"`
+	ActiveRun    *activeRun        `json:"active_run,omitempty"`
 }
 
 // Keep absent optional fields distinct from explicit false/[] in review snapshots.
@@ -218,17 +220,21 @@ func readState() (*workerState, error) {
 }
 
 func (s *workerState) save() error {
-	f, err := os.CreateTemp(s.dir, "state-*.tmp")
+	return saveJSON(s.dir, "state", s)
+}
+
+func saveJSON(dir, name string, value any) error {
+	f, err := os.CreateTemp(dir, name+"-*.tmp")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(s)
+	err = json.NewEncoder(f).Encode(value)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(s.dir, "state.json"))
+	return os.Rename(f.Name(), filepath.Join(dir, name+".json"))
 }

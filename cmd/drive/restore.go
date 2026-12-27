@@ -105,14 +105,19 @@ func matchesLocalVersion(info os.FileInfo, entry versionEntry) bool {
 		entry.Size == info.Size() && entry.Modified == info.ModTime().UTC().Format(time.RFC3339Nano)
 }
 
-func readRestoreSource(root, side string, entry versionEntry, out *os.File) error {
+func (s *workerState) readRestoreSource(root, side string, entry versionEntry, out *os.File) error {
 	if side == "remote" {
 		// cat on a directory would concatenate descendants. Filter the archive
 		// by one literal path and distinguish missing files from empty files.
 		account, archive, _ := strings.Cut(root, ":")
-		cmd := exec.Command("rclone", "cat", account+":", "--files-from-raw", "-", "--error-on-no-transfer",
+		prefs, err := loadPreferences(s.dir)
+		if err != nil {
+			return err
+		}
+		args := []string{"cat", account + ":", "--files-from-raw", "-", "--error-on-no-transfer",
 			"--no-traverse=false", "--ignore-case=false", "--copy-links=false", "--links=false",
-			"--local-links=false", "--drive-skip-shortcuts", "--sftp-skip-links")
+			"--local-links=false", "--drive-skip-shortcuts", "--sftp-skip-links"}
+		cmd := exec.Command("rclone", prefs.transferArgs(args)...)
 		cmd.Stdin = strings.NewReader(archive + "/" + entry.Path + "\n")
 		cmd.Stdout = out
 		if err := cmd.Run(); err != nil {
@@ -170,7 +175,7 @@ func restoreCopy(s *workerState, j *mapping, side string, entry versionEntry, pl
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if err := readRestoreSource(root, side, entry, tmp); err != nil {
+	if err := s.readRestoreSource(root, side, entry, tmp); err != nil {
 		tmp.Close()
 		return err
 	}

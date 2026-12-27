@@ -114,7 +114,8 @@ Scope {
       } else problem = "Unknown Drive action."
     }
     Component.onCompleted: {
-      if (requestAction === "about") call(["about"], info => push(aboutPage, {info}))
+      if (requestAction === "preferences") call(["preferences"], settings => push(preferencesPage, {settings}))
+      else if (requestAction === "about") call(["about"], info => push(aboutPage, {info}))
       else call(["state"], data => {
         state = data
         start(requestAction)
@@ -204,6 +205,7 @@ Scope {
       })
     }
 
+    Component { id: preferencesPage; Preferences { app: shell.dialogWindow } }
     Component { id: aboutPage; About { app: shell.dialogWindow } }
     Component { id: activityPage; Activity { app: shell.dialogWindow } }
     Component { id: versionsPage; Versions { app: shell.dialogWindow } }

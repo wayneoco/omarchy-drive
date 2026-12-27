@@ -25,6 +25,14 @@ func worker(action string, args ...string) error {
 		if s.Active != "" {
 			return s.interrupted()
 		}
+		switch action {
+		case "due", "all", "once", "add", "run", "settings":
+			prefs, err := loadPreferences(s.dir)
+			if err != nil {
+				return err
+			}
+			s.prefs, s.scheduledRun = prefs, action == "due"
+		}
 		return s.dispatch(action, args)
 	})
 	if errors.Is(err, errDriveBusy) {
@@ -184,7 +192,9 @@ func (s *workerState) applyReview(action, raw string) error {
 			}
 		}
 		if original.Mode == current.Mode {
-			notify("Sync schedule saved.")
+			if s.prefs.Notifications != "issues" {
+				notify("Sync schedule saved.")
+			}
 			return nil
 		}
 	}

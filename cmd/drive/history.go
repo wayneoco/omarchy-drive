@@ -158,6 +158,8 @@ func (s *workerState) finish(j *mapping, run *activeRun, started time.Time, reas
 	if err := s.saveHistory(entry); err != nil {
 		return err
 	}
-	notify(message)
+	if failed || s.prefs.Notifications == "all" || (s.prefs.Notifications == "manual" && !s.scheduledRun) {
+		notify(message)
+	}
 	return nil
 }

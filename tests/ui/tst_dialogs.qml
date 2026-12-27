@@ -32,6 +32,8 @@ Item {
         switch (args[0]) {
         case "state": return {jobs: [job], history: history}
         case "log": return "contents of " + args[1]
+        case "preferences": return {upload: 512, download: 0, notifications: "manual"}
+        case "save-preferences": return null
         case "about": return {version: "0.9.0", author: "Example", rclone: "rclone v1.76.0"}
         case "check-update": return {available: true, version: "v0.10.0"}
         case "accounts": return [remote]
@@ -85,6 +87,35 @@ Item {
     }
 
     function actions() { return Backend.calls.map(args => args[0]).join(",") }
+
+    function test_preferences_data() {
+      return [{tag: "compact", width: 370, height: 430}, {tag: "desktop", width: 526, height: 444}]
+    }
+
+    function test_preferences(data) {
+      open("preferences", null)
+      app.width = data.width
+      app.height = data.height
+      const page = stack.currentItem
+      const upload = find(page, item => item instanceof Ui.TextField && item.text === "512")
+      const download = find(page, item => item instanceof Ui.TextField && item.text === "0")
+      const notices = find(page, item => item instanceof Ui.Dropdown)
+      compare(notices.value, "manual")
+      upload.text = "1048577"
+      verify(!page.canSubmit)
+      upload.text = ""
+      verify(!page.canSubmit)
+      press("Restore defaults")
+      compare(notices.value, "all")
+      compare(upload.text, "0")
+      compare(actions(), "preferences")
+      notices.changed("issues")
+      download.text = "2048"
+      press("Save")
+      compare(actions(), "preferences,save-preferences")
+      compare(JSON.parse(Backend.calls[1][1]), {upload: 0, download: 2048, notifications: "issues"})
+      compare(closed.count, 1)
+    }
 
     function test_restoreRequiresReview() {
       open("manage")

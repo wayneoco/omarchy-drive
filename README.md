@@ -6,7 +6,7 @@
 
 Browse cloud files, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses QML and Quickshell for the dashboard and dialogs, a Go worker for sync management, and rclone for file transfers. It is not an official Omarchy or rclone project.
 
-<img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing storage usage, transfer controls and folder sync schedules">
+<img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing the preferences gear, storage usage, transfer controls and folder sync schedules">
 
 ## Requirements
 
@@ -88,6 +88,16 @@ Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When ent
 - Private local state, bisync listings and logs: `~/.local/state/omarchy-drive/`. Drive retires individual run logs as their entries leave Activity. Logs are bounded; the viewer shows the last 24,000 bytes. Shared legacy logs and versioned files are not part of this cleanup. Removing a mapping does not erase historical state. Do not delete state while using the plugin.
 
 [Preview folder details and activity](activity.png) · [Preview the browser, protections and transfer windows](dialogs.png)
+
+## Transfer preferences
+
+Click the **gear** beside the dashboard connection status. Preferences apply across all accounts. Save when Drive is idle; changes apply to future transfers, not one already running.
+
+- **Upload and download:** Enter whole numbers in KiB/s. For example, set upload to `1024` and download to `0` for a 1 MiB/s upload cap and no Drive download cap. Limits apply to rclone file transfers, including mapped folders, one-time copies and remote recovery. They do not throttle browsing, previews or local recovery. Server-side copies do not pass through your network connection.
+- **Desktop notifications:** **All transfers** keeps the previous behavior. **Manual transfers and issues** suppresses successful scheduled runs. **Issues only** also suppresses manual successes and schedule confirmations. Failures and safety alerts remain enabled. These choices do not change Activity history.
+- **Restore defaults** resets both fields to zero and selects all notifications. Click **Save** to apply. With both fields zero, Drive leaves rclone bandwidth settings alone. Otherwise Drive supplies both directions to `--bwlimit`, overriding any `RCLONE_BWLIMIT` value for those transfers.
+
+Preferences are stored separately in `~/.local/state/omarchy-drive/preferences.json`. If that file is unreadable or invalid, Drive stops rather than silently ignoring a limit. When idle, move only that file aside to return to defaults, then reopen preferences.
 
 ## Folder protections
 

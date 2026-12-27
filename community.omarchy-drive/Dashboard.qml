@@ -148,6 +148,15 @@ ColumnLayout {
       font.pixelSize: Style.font.bodySmall
       color: panel.offline ? Commons.Color.urgent : panel.muted
     }
+    Tap {
+      implicitWidth: Style.space(30)
+      implicitHeight: implicitWidth
+      Accessible.role: Accessible.Button
+      Accessible.name: panel.t("preferences")
+      Accessible.onPressAction: clicked()
+      onClicked: panel.request("preferences", "")
+      Label { anchors.centerIn: parent; text: "󰒓"; color: panel.accent; font.pixelSize: Style.space(18) }
+    }
   }
 
   ColumnLayout {
