@@ -11,6 +11,22 @@ import (
 	"time"
 )
 
+func TestRemoteVersionRecheckRequiresSameID(t *testing.T) {
+	f := newDriveFixture(t)
+	root := "firsttest:" + versionArchive + "/" + firstID
+	archive := f.home + "/first/" + versionArchive + "/" + firstID + "/" + restoreStamp
+	mustTest(t, os.MkdirAll(archive, 0700))
+	testWrite(t, archive+"report", "contents")
+	entries, err := listRemoteVersions(root)
+	mustTest(t, err)
+	entry := entries[0]
+	mustTest(t, recheckRemoteVersion(root, entry))
+	entry.ID += "-previous"
+	if !errors.Is(recheckRemoteVersion(root, entry), errVersionChanged) {
+		t.Fatal("accepted a different object with the same path, size and modification time")
+	}
+}
+
 func TestListVersions(t *testing.T) {
 	f := newDriveFixture(t)
 	s := &workerState{dir: f.base, Account: &Account{Name: "secondtest", Type: "alias"}}

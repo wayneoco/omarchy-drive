@@ -106,8 +106,17 @@ func TestRestoreCopyRemoteLiteral(t *testing.T) {
 export RCLONE_NO_TRAVERSE=true
 exec "$HOME/bin/rclone-real" "$@"
 `), 0700))
+	entries, err := listVersions(s, s.Jobs[0], "remote")
+	mustTest(t, err)
 	copyEntry := func(name string, size int64) error {
-		entry := versionEntry{Path: restoreStamp + name, Size: size}
+		entry := versionEntry{Path: restoreStamp + name}
+		for _, listed := range entries {
+			if listed.Path == entry.Path {
+				entry = listed
+				break
+			}
+		}
+		entry.Size = size
 		plan, err := planRestore(s, entry, out)
 		mustTest(t, err)
 		return restoreCopy(s, s.Jobs[0], "remote", entry, plan)
@@ -133,7 +142,13 @@ func TestRestoreCopyPublication(t *testing.T) {
 	mustTest(t, err)
 	out := f.home + "/out"
 	mustTest(t, os.Mkdir(out, 0700))
-	entry := versionEntry{Path: restoreStamp + "report", Size: 4}
+	// Supply a matching archive so the final destination guards are exercised.
+	root := f.home + "/first/" + versionArchive + "/" + firstID + "/" + restoreStamp
+	mustTest(t, os.MkdirAll(root, 0700))
+	testWrite(t, root+"report", "data")
+	entries, err := listVersions(s, s.Jobs[0], "remote")
+	mustTest(t, err)
+	entry := entries[0]
 	plan, err := planRestore(s, entry, out)
 	mustTest(t, err)
 	bin := f.home + "/bin/rclone"

@@ -162,6 +162,19 @@ func listLocalVersions(root *os.File) ([]versionEntry, error) {
 	return entries, err
 }
 
+// Re-list from the account root so duplicate paths and changed parent
+// directories get the same checks as the original review.
+func recheckRemoteVersion(root string, entry versionEntry) error {
+	current, err := listRemoteVersions(root)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(current, entry) {
+		return errVersionChanged
+	}
+	return nil
+}
+
 func listRemoteVersions(root string) ([]versionEntry, error) {
 	account, archive, _ := strings.Cut(root, ":")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

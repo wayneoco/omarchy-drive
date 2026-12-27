@@ -189,6 +189,13 @@ func restoreCopy(s *workerState, j *mapping, side string, entry versionEntry, pl
 	if staged.Size() != entry.Size {
 		return errVersionChanged
 	}
+	// rclone cat reads by path, not by version ID. A same-size replacement
+	// during the download must not pass on byte count alone.
+	if side == "remote" {
+		if err := recheckRemoteVersion(root, entry); err != nil {
+			return err
+		}
+	}
 	current, err := planRestore(s, entry, dir)
 	if err != nil {
 		return err

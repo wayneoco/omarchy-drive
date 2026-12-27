@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,6 +91,52 @@ func TestRestoreFromActualBackup(t *testing.T) {
 	checkJSON(t, testRead(t, out+"/document.txt"), "previous")
 	checkJSON(t, testRead(t, f.remote+"/document.txt"), "replacement")
 	checkJSON(t, f.snapshot(), before)
+}
+
+func TestRemoteRestoreRechecksAfterDownload(t *testing.T) {
+	for _, scenario := range []string{"replacement", "missing", "listing-failed"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newDriveFixture(t)
+			f.seed(f.job("Backup"))
+			src := f.home + "/first/" + versionArchive + "/" + firstID + "/" + restoreStamp + "report"
+			mustTest(t, os.MkdirAll(filepath.Dir(src), 0700))
+			testWrite(t, src, "reviewed")
+			out := f.home + "/recovered"
+			mustTest(t, os.Mkdir(out, 0700))
+			before := f.snapshot()
+			listing := versionRPC(t, "versions", firstID, "remote").(versionListing)
+			raw := cliJSON(listing.Entries[0])
+			review := versionRPC(t, "preview-restore", firstID, "remote", raw, out).(versionReview)
+
+			// Change the archive only after the worker has accepted the review.
+			bin := f.home + "/bin/rclone"
+			mustTest(t, os.Rename(bin, bin+"-real"))
+			t.Setenv("TEST_SOURCE", src)
+			t.Setenv("TEST_SCENARIO", scenario)
+			mustTest(t, os.WriteFile(bin, []byte(`#!/bin/sh
+set -e
+if [ "$1" = cat ]; then
+  if [ "$TEST_SCENARIO" = replacement ]; then
+    printf replaced > "$TEST_SOURCE"
+    /usr/bin/touch -t 202001010000 "$TEST_SOURCE"
+  fi
+  "$HOME/bin/rclone-real" "$@"
+  if [ "$TEST_SCENARIO" = missing ]; then /bin/rm "$TEST_SOURCE"; fi
+  printf done > "$HOME/downloaded"
+  exit 0
+fi
+if [ "$1" = lsjson ] && [ -f "$HOME/downloaded" ] && [ "$TEST_SCENARIO" = listing-failed ]; then exit 1; fi
+exec "$HOME/bin/rclone-real" "$@"
+`), 0700))
+			_, err := request([]string{"restore", firstID, "remote", raw, out, review.Fingerprint})
+			checkFile(t, f.home+"/downloaded", "done")
+			if err == nil || (scenario != "listing-failed" && !errors.Is(err, errVersionChanged)) {
+				t.Fatalf("expected refusal after download, got %v", err)
+			}
+			assertRestoreEmpty(t, out)
+			checkJSON(t, f.snapshot(), before)
+		})
+	}
 }
 
 func TestCloudDocumentDoesNotBlockOtherVersions(t *testing.T) {
