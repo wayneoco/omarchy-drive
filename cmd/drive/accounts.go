@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -24,7 +25,27 @@ func (a Account) valid() bool {
 		!strings.ContainsAny(a.Name, `:,\/`) && strings.IndexFunc(a.Name, func(r rune) bool { return !unicode.IsPrint(r) }) == -1
 }
 
+// Check before discovery, the shared gate for remote operations. Ignoring an
+// override can silently change the account or include previously filtered files.
+func checkRcloneEnv() error {
+	for _, pair := range os.Environ() {
+		key, val, _ := strings.Cut(pair, "=")
+		if val == "" || !strings.HasPrefix(key, "RCLONE_") {
+			continue
+		}
+		switch key {
+		case "RCLONE_CONFIG", "RCLONE_CONFIG_PASS", "RCLONE_PASSWORD_COMMAND", "RCLONE_BWLIMIT":
+		default:
+			return errors.New("Drive requires file-based rclone settings. Remove unsupported RCLONE_ overrides before retrying.")
+		}
+	}
+	return nil
+}
+
 func configured() ([]Account, error) {
+	if err := checkRcloneEnv(); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	raw, err := exec.CommandContext(ctx, "rclone", "listremotes", "--json").Output()

@@ -98,7 +98,14 @@ func TestRestoreCopyRemoteLiteral(t *testing.T) {
 	testWrite(t, root+"empty", "")
 	mustTest(t, os.Symlink(root+"name1test", root+"link"))
 	mustTest(t, os.Symlink(root+"directory", root+"alias"))
-	t.Setenv("RCLONE_NO_TRAVERSE", "true")
+	// Exercise the explicit traversal flag even when the rclone executable
+	// itself supplies a conflicting default after Drive's environment check.
+	bin := f.home + "/bin/rclone"
+	mustTest(t, os.Rename(bin, bin+"-real"))
+	mustTest(t, os.WriteFile(bin, []byte(`#!/bin/sh
+export RCLONE_NO_TRAVERSE=true
+exec "$HOME/bin/rclone-real" "$@"
+`), 0700))
 	copyEntry := func(name string, size int64) error {
 		entry := versionEntry{Path: restoreStamp + name, Size: size}
 		plan, err := planRestore(s, entry, out)
