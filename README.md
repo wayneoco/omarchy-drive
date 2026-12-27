@@ -99,17 +99,21 @@ go tool cover -func="$coverage"
 rm "$coverage"
 ./test_install.sh --portable
 ./test_ui.sh
+shellcheck -x install.sh uninstall.sh test_*.sh lib/*.sh
+ruby tests/release.rb
 ```
 
 - **Worker:** install rclone so the integration tests run rather than skip. They use temporary local aliases, not cloud accounts. The Go race detector needs a supported platform and C compiler.
 - **Installer:** both modes build the real Go worker in a disposable home and simulate desktop changes. The portable mode substitutes Arch package tools and a minimal manifest check. On Omarchy, also run `./test_install.sh` without `--portable` to use the installed package tools and real plugin validator. Both modes check that upgrades and removal preserve mappings, history and bisync listings.
 - **Dialogs:** `test_ui.sh` uses Qt 6 Quick Test offscreen. Set `QMLTESTRUNNER` to the absolute path of the Qt 6 runner if it is not `/usr/lib/qt6/bin/qmltestrunner`. The tests load the plugin’s QML pages with stand-ins for shell controls and worker responses. They check navigation, review and confirmation behaviour, not exact theme appearance. For visual checks on Omarchy, use `omarchy agent look plugin "$PWD/community.omarchy-drive"` and inspect the dialogs in the shell.
 
+- **Release policy:** the Ruby test uses only the standard library and runs the actual Bash steps from `release.yml` with a fake `gh` command. It checks stable, prerelease, malformed and moved tags without creating a tag or contacting GitHub. Ruby and ShellCheck are development tools, not plugin dependencies.
+
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 
 ## CI and releases
 
-Opening, reopening or updating a pull request runs **CI → Build and test**. It checks Go formatting, shell syntax and plugin metadata, builds and vets the worker, and runs Go tests with race detection, portable installer tests and offscreen dialog tests. The GitHub Actions run summary shows overall and per-function Go statement coverage. Coverage is informational, not a release threshold.
+Opening, reopening or updating a pull request runs CI on the latest patch of **Go 1.23** and on **stable Go**. Both jobs build and vet the worker, run Go tests with race detection and exercise the portable installer suite. The stable job also checks formatting, shell syntax, ShellCheck, plugin metadata, release rules and offscreen dialogs. Its GitHub Actions summary shows overall and per-function Go statement coverage. Coverage is informational, not a release threshold.
 
 Include the intended version in `community.omarchy-drive/manifest.json` before merging. To publish the release, check out the merged commit and push a new [SemVer](https://semver.org/) tag, for example:
 

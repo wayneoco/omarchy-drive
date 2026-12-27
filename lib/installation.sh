@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by install.sh and uninstall.sh, both run from the repository root.
 fail() { printf 'Drive: %s\n' "$*" >&2; exit 1; }
 

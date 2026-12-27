@@ -9,7 +9,15 @@ permissions:
 
 jobs:
   check:
-    name: Build and test
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Build and test
+            go: stable
+          - name: Minimum Go (1.23)
+            go: '1.23.x'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -18,10 +26,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: stable
+          go-version: ${{ matrix.go }}
           cache: false
 
       - name: Check formatting, scripts and plugin metadata
+        if: matrix.go == 'stable'
         run: |
           unformatted=$(gofmt -l cmd)
           if [[ -n "$unformatted" ]]; then
@@ -31,10 +40,15 @@ jobs:
           for script in install.sh uninstall.sh test_*.sh lib/*.sh; do
             bash -n "$script"
           done
+          shellcheck -x install.sh uninstall.sh test_*.sh lib/*.sh
           cd community.omarchy-drive
           jq -e '.id == "community.omarchy-drive" and .entryPoints.barWidget == "BarWidget.qml"' manifest.json
           test -s BarWidget.qml
           jq -e 'type == "object"' i18n/en.json
+
+      - name: Test tag validation and release commands offline
+        if: matrix.go == 'stable'
+        run: ruby tests/release.rb
 
       - name: Install verified rclone for local integration tests
         env:
@@ -57,6 +71,7 @@ jobs:
           git diff --exit-code -- go.mod go.sum
 
       - name: Report Go statement coverage
+        if: matrix.go == 'stable'
         run: |
           go tool cover -func="$RUNNER_TEMP/coverage.out" > "$RUNNER_TEMP/coverage.txt"
           {
@@ -76,6 +91,7 @@ jobs:
         run: ./test_install.sh --portable
 
       - name: Install Qt Quick Test
+        if: matrix.go == 'stable'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -84,4 +100,5 @@ jobs:
             qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-dialogs
 
       - name: Test dialogs offscreen
+        if: matrix.go == 'stable'
         run: ./test_ui.sh
