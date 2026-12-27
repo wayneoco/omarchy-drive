@@ -26,7 +26,7 @@ func worker(action string, args ...string) error {
 			return s.interrupted()
 		}
 		switch action {
-		case "due", "all", "once", "add", "run", "settings":
+		case "due", "all", "once", "add", "run", "retry", "settings":
 			prefs, err := loadPreferences(s.dir)
 			if err != nil {
 				return err
@@ -144,7 +144,7 @@ func (s *workerState) dispatch(action string, args []string) error {
 			return setTimer(false)
 		}
 		return nil
-	case "add", "run", "settings":
+	case "add", "run", "retry", "settings":
 		return s.applyReview(action, args[0])
 	default:
 		return errors.New("Unknown action")
@@ -155,6 +155,9 @@ func (s *workerState) applyReview(action, raw string) error {
 	draft, current, err := s.draft(action, raw)
 	if err != nil {
 		return err
+	}
+	if action == "retry" {
+		return s.runMapping(current, true)
 	}
 	if action == "add" {
 		if draft.LastSuccess != 0 || draft.Reason != "" {

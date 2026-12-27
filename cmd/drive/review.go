@@ -162,9 +162,49 @@ func (s *workerState) checkFolders(j *mapping, adding bool) error {
 
 var errStaleMapping = errors.New("Mapping changed. Open a fresh preview.")
 
+// A retry refers to one specific failure. In particular, repeated preflight
+// failures can leave the mapping identical while the latest attempt changes.
+func (s *workerState) retryDraft(raw string) (mapping, *mapping, error) {
+	var req struct {
+		Job json.RawMessage `json:"job"`
+		Log string          `json:"log"`
+	}
+	if decodeStrict([]byte(raw), &req) != nil || !runLogName.MatchString(req.Log) {
+		return mapping{}, nil, errStaleMapping
+	}
+	original, err := decodeMapping(req.Job, false)
+	if err != nil {
+		return mapping{}, nil, err
+	}
+	j := s.find(original.ID)
+	if j == nil || !j.Paused || j.Failed == nil || !*j.Failed || !reflect.DeepEqual(*j, original) {
+		return mapping{}, nil, errStaleMapping
+	}
+	for _, raw := range s.History {
+		var row []json.RawMessage
+		var id, account string
+		var meta runMetadata
+		if json.Unmarshal(raw, &row) != nil || len(row) < 4 || json.Unmarshal(row[3], &id) != nil {
+			break
+		}
+		if id != j.ID {
+			continue
+		}
+		if len(row) == 6 && string(row[2]) == "false" && json.Unmarshal(row[4], &account) == nil && account == j.Account.Name &&
+			json.Unmarshal(row[5], &meta) == nil && meta.Log == req.Log && meta.Mode == j.Mode && meta.Reason == j.Reason {
+			return *j, j, nil
+		}
+		break
+	}
+	return mapping{}, nil, errStaleMapping
+}
+
 // Both preview and execution derive a draft under the lock. Never use a supplied
 // snapshot as the authority for a reviewed run or mutate state during preview.
 func (s *workerState) draft(action, raw string) (mapping, *mapping, error) {
+	if action == "retry" {
+		return s.retryDraft(raw)
+	}
 	if action == "add" {
 		j, err := decodeMapping([]byte(raw), false)
 		if err != nil {

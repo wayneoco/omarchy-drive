@@ -208,7 +208,8 @@ ColumnLayout {
       Label {
         Layout.fillWidth: true
         color: panel.accent
-        text: panel.t(panel.info.stopping ? (transfer.twoWay ? "finishing" : "stopping") : "busy").arg(panel.info.active || "")
+        text: panel.info.stopping ? panel.t(transfer.twoWay ? "finishing" : "stopping").arg(panel.info.active || "")
+            : panel.info.active_run?.log ? panel.info.active : panel.t("busy").arg(panel.info.active || "")
         elide: Text.ElideMiddle
       }
       Label {
@@ -226,6 +227,23 @@ ColumnLayout {
         Accessible.onPressAction: clicked()
         onClicked: panel.request("stop", panel.info.active_run.log)
         Label { id: stopLabel; anchors.centerIn: parent; text: panel.t(transfer.twoWay ? "pauseAfter" : "stop"); color: Commons.Color.urgent }
+      }
+    }
+    RowLayout {
+      visible: !!transfer.stats?.current_file
+      Layout.fillWidth: true
+      Label {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        text: transfer.stats?.current_file || ""
+        font.pixelSize: Style.font.bodySmall
+        elide: Text.ElideMiddle
+      }
+      Label {
+        visible: transfer.stats?.active_files > 1
+        text: panel.t("moreFiles").arg(Math.max(0, (transfer.stats?.active_files || 1) - 1))
+        font.pixelSize: Style.font.bodySmall
+        color: panel.muted
       }
     }
     Rectangle {

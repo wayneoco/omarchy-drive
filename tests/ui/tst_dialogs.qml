@@ -258,6 +258,44 @@ Item {
       verify(stack.currentItem.text.includes("contents of old"))
     }
 
+    function test_guidedRetry() {
+      job = Object.assign({}, job, {mode: "Two-way", failed: true, paused: true, reason: "deletions"})
+      const failed = [200, "Notes", false, job.id, "fixture", {mode: job.mode, log: "attempt", reason: job.reason}]
+      history = [failed, [100, "Notes", false, job.id, "fixture", {mode: job.mode, log: "older", reason: job.reason}]]
+      open("activity")
+      app.width = 370
+      app.height = 430
+      verify(!app.retryJob(history[1]))
+      app.showLog(failed)
+      tryCompare(app, "busy", false)
+      verify(stack.currentItem.warning.includes("Deletion limit"))
+      previewFails = true
+      press("Preview retry")
+      compare(app.problem, "Preview blocked")
+      compare(actions(), "state,log,preview")
+      previewFails = false
+      press("Preview retry")
+      verify(stack.currentItem.warning.includes("10%"))
+      verify(stack.currentItem.text.includes("stays paused"))
+      verify(!stack.currentItem.canSubmit)
+      compare(actions(), "state,log,preview,preview")
+      press("Retry now")
+      compare(actions(), "state,log,preview,preview,start")
+      compare(Backend.calls[4][1], "retry")
+      compare(Backend.calls[4][2], Backend.calls[3][2])
+      compare(JSON.parse(Backend.calls[4][2]), {job, log: "attempt"})
+    }
+
+    function test_manualFailureDoesNotReplay() {
+      history = [[100, "Notes", false, "manual", "fixture", {mode: "Upload", log: "manual-log", reason: "cancelled"}]]
+      open("activity")
+      app.showLog(history[0])
+      tryCompare(app, "busy", false)
+      verify(stack.currentItem.warning.includes("Existing files are skipped"))
+      compare(stack.currentItem.actionLabel, "Close")
+      compare(actions(), "state,log")
+    }
+
     function test_scheduleAndRecovery() {
       job = Object.assign({}, job, {last: 200, failed: true, paused: true, reason: "deletions"})
       history = [[200, "Notes", false, job.id, "fixture", {log: "attempt", reason: "deletions"}],

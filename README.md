@@ -70,7 +70,7 @@ Click **Switch** under the dashboard title to choose a configured remote. The wi
 
 ## Dashboard
 
-The dashboard shows account storage where supported (including other Google services for Google Drive), remaining space, folder schedules, and sync status. During a transfer, Drive displays bytes, speed, progress and estimated time remaining when rclone reports them. Short operations may finish before the first progress update.
+The dashboard shows account storage where supported (including other Google services for Google Drive), remaining space, folder schedules, and sync status. During a transfer, Drive displays bytes, speed, progress and estimated time remaining when rclone reports them. When rclone reports active files, the dashboard shows one filename (without its directory) and a count of additional active files. The filename disappears when the next update reports no active files. Short operations may finish before the first progress update. [Preview an active transfer](progress.png).
 
 - **Folder details:** Click a folder to see its last successful transfer and estimated next check. The timer can run later if the machine is asleep or another transfer is running. A check that just waits for files is not a successful transfer. Older mappings may show **Not recorded**. Choose **Open ↗** to open the original local folder in your file manager.
 - **Activity:** Filter the last 30 results by account. Select a result for its log and, on failure, suggested next steps. New transfers, including one-time uploads and downloads, have separate logs. Duration, transferred bytes and file counts appear when known. Older entries point to shared logs that may have been overwritten.
@@ -88,6 +88,12 @@ Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When ent
 - Private local state, bisync listings and logs: `~/.local/state/omarchy-drive/`. Drive retires individual run logs as their entries leave Activity. Logs are bounded; the viewer shows the last 24,000 bytes. Shared legacy logs and versioned files are not part of this cleanup. Removing a mapping does not erase historical state. Do not delete state while using the plugin.
 
 [Preview folder details and activity](activity.png) · [Preview the browser, protections and transfer windows](dialogs.png)
+
+## Retry a failed mapping
+
+Open **Activity**, select the latest failed or stopped run for a paused mapping, and address the problem shown in the log. Choose **Preview retry** for a fresh dry run. Review both locations and the changes, then choose **Retry now** to run the **whole mapping**, not just the last file. This uses the saved remote, mode, exclusions and version settings, even if you switched dashboard accounts. Normal deletion limits still apply.
+
+Drive checks that the mapping and failed attempt still match at preview and execution. If they change, reopen Activity. A successful retry leaves the mapping paused until you choose **Resume**. Older shared logs and removed mappings do not offer retries. For one-time transfers, select the original account and choose both locations again; inspect the destination first because existing files are skipped.
 
 ## Stop a transfer
 
