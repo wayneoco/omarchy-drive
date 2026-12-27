@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import qs.Ui as Ui
+import qs.Commons as Commons
 
 Item {
   id: root
@@ -10,9 +12,8 @@ Item {
   required property var chosen
   required property bool creating
 
-  readonly property bool mirror: mode.currentText === "Mirror"
-  readonly property bool scheduleOnly: !creating && mode.currentText === job.mode
-  readonly property var intervals: [0, 15, 60, 1440]
+  readonly property bool mirror: mode.value === "Mirror"
+  readonly property bool scheduleOnly: !creating && mode.value === job.mode
   property int savedMinutes: creating ? 0 : job.minutes
   readonly property int minutes: mirror ? 0 : savedMinutes
 
@@ -38,7 +39,7 @@ Item {
           text: root.creating ? "Add a synced folder" : "Edit sync"
           color: root.app.fg
           font.bold: true
-          font.pixelSize: 19
+          font.pixelSize: Commons.Style.space(19)
           wrapMode: Text.Wrap
         }
 
@@ -59,13 +60,14 @@ Item {
           font.bold: true
         }
 
-        ComboBox {
+        Ui.Dropdown {
           id: mode
           Layout.fillWidth: true
           Accessible.name: modeLabel.text
           focus: true
-          model: ["Backup", "Download", "Two-way", "Mirror"]
-          currentIndex: root.creating ? 0 : model.indexOf(root.job.mode)
+          options: ["Backup", "Download", "Two-way", "Mirror"]
+          value: root.creating ? "Backup" : root.job.mode
+          onChanged: choice => value = choice
         }
 
         Label {
@@ -77,13 +79,15 @@ Item {
           font.bold: true
         }
 
-        ComboBox {
+        Ui.Dropdown {
           Layout.fillWidth: true
           Accessible.name: scheduleLabel.text
-          model: ["Manual only", "Every 15 minutes", "Hourly", "Daily"]
+          options: [{value: 0, label: "Manual only"}, {value: 15, label: "Every 15 minutes"},
+                    {value: 60, label: "Hourly"}, {value: 1440, label: "Daily"}]
           enabled: !root.mirror
-          currentIndex: root.intervals.indexOf(root.minutes)
-          onActivated: index => root.savedMinutes = root.intervals[index]
+          opacity: enabled ? 1 : 0.6
+          value: String(root.minutes)
+          onChanged: choice => root.savedMinutes = Number(choice)
         }
 
         Label {
@@ -92,7 +96,7 @@ Item {
           wrapMode: Text.WordWrap
           color: root.mirror ? root.app.accent : root.app.fg
           text: {
-            switch (mode.currentText) {
+            switch (mode.value) {
             case "Backup": return "Local → remote. Update changed files and keep extra remote files."
             case "Download": return "Remote → local. Update changed files and keep extra local files."
             case "Two-way": return "Merge both folders. Deletions require review before they propagate."
@@ -114,12 +118,13 @@ Item {
       }
     }
 
-    Button {
+    DriveButton {
       Layout.alignment: Qt.AlignRight
-      highlighted: true
+      primary: true
+      iconText: root.scheduleOnly ? "" : ""
       text: root.scheduleOnly ? "Save schedule" : root.creating ? "Continue" : "Preview changes"
       enabled: !root.scheduleOnly || root.minutes !== root.job.minutes
-      onClicked: root.chosen(mode.currentText, root.minutes)
+      onClicked: root.chosen(mode.value, root.minutes)
     }
   }
 }

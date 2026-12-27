@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import qs.Ui as Ui
+import qs.Commons as Commons
 
 Item {
   id: root
@@ -62,13 +64,13 @@ Item {
 
   ColumnLayout {
     anchors.fill: parent
-    anchors.margins: 16
     spacing: 10
     enabled: !root.app.busy
 
     RowLayout {
       Layout.fillWidth: true
-      Button {
+      DriveButton {
+        iconText: ""
         text: "Up"
         enabled: !root.creating && root.path !== ""
         onClicked: root.load(root.parentPath(root.path))
@@ -80,10 +82,11 @@ Item {
         elide: Text.ElideLeft
         color: root.app.fg
       }
-      Button {
+      DriveButton {
         visible: !root.creating
         enabled: root.entries !== null
-        text: "+ New folder"
+        iconText: "+"
+        text: "New folder"
         onClicked: {
           folderName.clear()
           root.creating = true
@@ -92,7 +95,7 @@ Item {
       }
     }
 
-    TextField {
+    Ui.TextField {
       id: search
       Layout.fillWidth: true
       visible: !root.creating
@@ -105,7 +108,7 @@ Item {
         }
       }
     }
-    TextField {
+    Ui.TextField {
       id: folderName
       Layout.fillWidth: true
       visible: root.creating
@@ -117,7 +120,7 @@ Item {
       Layout.fillWidth: true
       Layout.fillHeight: true
       color: root.app.surface
-      radius: 5
+      radius: Commons.Style.cornerRadius
 
       ListView {
         id: list
@@ -139,6 +142,7 @@ Item {
           required property int index
           required property var modelData
           width: list.width
+          padding: Commons.Style.space(10)
           rightPadding: 14
           highlighted: ListView.isCurrentItem
           background: Rectangle {
@@ -154,6 +158,12 @@ Item {
             root.activate()
           }
           contentItem: RowLayout {
+            spacing: 10
+            Label {
+              text: row.modelData.IsDir ? "󰉋" : "󰈔"
+              color: row.modelData.IsDir ? root.app.accent : root.app.muted
+              font.pixelSize: Commons.Style.space(16)
+            }
             Label {
               Layout.fillWidth: true
               text: row.modelData.Name
@@ -191,7 +201,7 @@ Item {
           return root.files ? "No files or folders" : "No subfolders"
         }
       }
-      Button {
+      DriveButton {
         anchors.centerIn: parent
         visible: !root.app.busy && root.entries === null
         text: "Retry"
@@ -219,7 +229,7 @@ Item {
     RowLayout {
       Layout.fillWidth: true
       Item { Layout.fillWidth: true }
-      Button {
+      DriveButton {
         text: root.creating ? "Cancel" : "Open"
         enabled: root.creating || !!root.selected?.IsDir
         onClicked: {
@@ -229,8 +239,9 @@ Item {
           } else root.activate()
         }
       }
-      Button {
-        highlighted: true
+      DriveButton {
+        primary: true
+        iconText: root.creating ? "+" : root.files ? "󰇚" : ""
         text: root.creating ? "Create" : root.files ? "Download" : "Use this folder"
         enabled: root.creating ? root.validName(root.part)
             : root.entries !== null && (!root.files || !!root.selected)

@@ -6,24 +6,30 @@ import QtQuick.Dialogs
 import Quickshell
 import Quickshell.Io
 
-ShellRoot {
+import qs.Commons as Commons
+
+Scope {
   id: shell
-  readonly property var dialog: app
+  required property var request
+  required property string executable
+  signal dismissed()
+  readonly property var dialogWindow: app
   FloatingWindow {
     id: app
     title: "Omarchy Drive"
-    implicitWidth: 560
-    implicitHeight: 510
-    minimumSize: Qt.size(370, 440)
+    readonly property bool compact: ["upload", "switch"].includes(shell.request.action) && pages.depth <= 2
+    implicitWidth: Commons.Style.space(compact ? 440 : 554)
+    implicitHeight: Commons.Style.space(compact ? 274 : shell.request.action === "download" ? 542 : 462)
+    minimumSize: Qt.size(370, compact ? 260 : 430)
     visible: true
-    onVisibleChanged: if (!visible) Qt.quit()
-    readonly property color bg: Quickshell.env("DRIVE_BG") || "#141620"
-    readonly property color fg: Quickshell.env("DRIVE_FG") || "#e4e5f0"
-    readonly property color accent: Quickshell.env("DRIVE_ACCENT") || "#ffb38a"
+    onVisibleChanged: if (!visible) shell.dismissed()
+    readonly property color bg: Commons.Color.popups.background
+    readonly property color fg: Commons.Color.popups.text
+    readonly property color accent: Commons.Color.accent
     readonly property color muted: Qt.tint(bg, Qt.alpha(fg, 0.72))
     readonly property color surface: Qt.tint(bg, Qt.alpha(fg, 0.08))
     color: bg
-    property var account: JSON.parse(Quickshell.env("DRIVE_ACCOUNT") || "null")
+    readonly property var account: shell.request.account
     property var state
     property var pending: null
     readonly property bool busy: pending !== null
@@ -33,7 +39,7 @@ ShellRoot {
       if (busy) return
       problem = ""
       pending = success
-      query.exec([Quickshell.shellDir + "/../drive", "rpc"].concat(args))
+      query.exec([shell.executable, "rpc"].concat(args))
     }
     Process {
       id: query
@@ -47,7 +53,7 @@ ShellRoot {
         else done(data)
       }
     }
-    function finish(args) { call(args, () => Qt.quit()) }
+    function finish(args) { call(args, () => shell.dismissed()) }
     function push(component, props) { pages.push(component, props, StackView.Immediate) }
     function back() {
       if (busy || pages.depth < 2) return
@@ -91,7 +97,7 @@ ShellRoot {
           browse(false, remote => call(["draft", JSON.stringify({local: path, remote, account: app.account, mode, minutes})],
             job => protections(job, true))))})
       } else if (action === "manage") {
-        const id = Quickshell.env("DRIVE_JOB")
+        const id = shell.request.jobId
         if (!id && !state.jobs.length) { start("add"); return }
         if (!id) { select("Manage folders", state.jobs.map(j => j.local), i => push(detailsPage, {job: state.jobs[i]})); return }
         const job = state.jobs.find(j => j.id === id)
@@ -102,12 +108,12 @@ ShellRoot {
         const rows = state.history.map(h => (h[2] ? "Complete" : "Failed") + "  ·  " + (h[4] || "gdrive") + ":" + h[1] +
           "\n" + new Date(h[0] * 1000).toLocaleString())
         select("Recent activity · choose a transfer for its latest log", rows, i =>
-          call(["log", state.history[i][3]], text => confirm("Latest log", text, "Close", () => Qt.quit())))
+          call(["log", state.history[i][3]], text => confirm("Latest log", text, "Close", () => shell.dismissed())))
       } else problem = "Unknown Drive action."
     }
     Component.onCompleted: call(["state"], data => {
       state = data
-      start(Quickshell.env("DRIVE_ACTION"))
+      start(shell.request.action)
     })
 
     function describe(j) {
@@ -142,13 +148,13 @@ ShellRoot {
       call(["preview", action, raw], log => {
         const change = action === "settings" ? payload[0].mode + " → " : ""
         confirm(change + job.mode + " · review changes", warnings[job.mode] + "\n\n" + describe(job) + "\n\n" + log,
-                action === "add" ? "Start transfer" : "Apply && run", () => finish(["start", action, raw]))
+                action === "add" ? "Start transfer" : "Apply & run", () => finish(["start", action, raw]))
       })
     }
 
-    Component { id: browserPage; Browser { app: shell.dialog } }
-    Component { id: protectionPage; Protections { app: shell.dialog } }
-    Component { id: settingsPage; SyncSettings { app: shell.dialog } }
+    Component { id: browserPage; Browser { app: shell.dialogWindow } }
+    Component { id: protectionPage; Protections { app: shell.dialogWindow } }
+    Component { id: settingsPage; SyncSettings { app: shell.dialogWindow } }
     Component {
       id: choicesPage
       ListView {
@@ -165,7 +171,18 @@ ShellRoot {
           required property string modelData
           required property int index
           width: choicesList.width
-          contentItem: Label { text: modelData; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+          id: choice
+          padding: Commons.Style.space(14)
+          background: Rectangle {
+            radius: Commons.Style.cornerRadius
+            color: choice.hovered || choice.activeFocus ? Qt.alpha(app.accent, 0.16) : app.surface
+          }
+          contentItem: RowLayout {
+            spacing: 12
+            Label { color: app.accent; font.pixelSize: Commons.Style.font.icon; text: shell.request.action === "upload" ? (choice.index ? "󰉋" : "󰈔") : shell.request.action === "activity" ? "󰋚" : "󰅧" }
+            Label { Layout.fillWidth: true; text: choice.modelData; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            Label { text: ""; color: app.muted }
+          }
           onClicked: choicesList.choose(index)
         }
       }
@@ -185,9 +202,9 @@ ShellRoot {
         }
         Heading { text: picker.file ? "Local file" : "Local folder"; Layout.fillWidth: true }
         Label { text: picker.path; textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true }
-        Button { text: picker.file ? "Choose file…" : "Choose folder…"; onClicked: picker.file ? fileDialog.open() : folderDialog.open() }
+        DriveButton { iconText: picker.file ? "󰈔" : "󰉋"; primary: !picker.path; text: picker.file ? "Choose file…" : "Choose folder…"; onClicked: picker.file ? fileDialog.open() : folderDialog.open() }
         Item { Layout.fillHeight: true }
-        Button { visible: picker.path !== ""; text: "Continue"; highlighted: true; Layout.alignment: Qt.AlignRight; onClicked: picker.choose(picker.path) }
+        DriveButton { visible: picker.path !== ""; text: "Continue"; primary: true; Layout.alignment: Qt.AlignRight; onClicked: picker.choose(picker.path) }
         FileDialog { id: fileDialog; onAccepted: picker.selected(selectedFile) }
         FolderDialog { id: folderDialog; onAccepted: picker.selected(selectedFolder) }
       }
@@ -202,17 +219,21 @@ ShellRoot {
           Layout.fillWidth: true; wrapMode: Text.Wrap; color: app.accent
           text: details.job.failed ? "Review and run successfully before resuming." : details.job.paused ? "Paused" : details.job.waiting ? "Waiting for files" : "Enabled"
         }
-        Readout { text: app.describe(details.job) }
+        FolderSummary { Layout.fillHeight: true; Layout.fillWidth: true; job: details.job }
         Flow {
           Layout.fillWidth: true; spacing: 6
-          Button { text: "Edit sync"; onClicked: app.settings(details.job) }
-          Button { text: "Protections"; onClicked: app.protections(details.job, false) }
-          Button { text: details.job.paused ? "Resume" : "Pause"; enabled: !details.job.failed; onClicked: app.finish([details.job.paused ? "resume" : "pause", details.job.id]) }
-          Button { text: "Remove mapping"; flat: true; onClicked: app.confirm("Remove mapping?", app.describe(details.job) + "\n\nBoth folders and their contents will remain.", "Remove", () => app.finish(["remove", details.job.id])) }
+          DriveButton { text: "Edit sync"; iconText: "󰒓"; onClicked: app.settings(details.job) }
+          DriveButton { text: "Protections"; iconText: "󰒃"; onClicked: app.protections(details.job, false) }
+          DriveButton { text: details.job.paused ? "Resume" : "Pause"; iconText: details.job.paused ? "" : ""; enabled: !details.job.failed; onClicked: app.finish([details.job.paused ? "resume" : "pause", details.job.id]) }
         }
-        Button {
-          Layout.alignment: Qt.AlignRight; highlighted: true; text: "Preview && run"
-          onClicked: app.review("run", [details.job, details.job.exclude || [], !!details.job.versions], details.job)
+        RowLayout {
+          Layout.fillWidth: true
+          DriveButton { text: "Remove mapping"; quiet: true; foreground: Commons.Color.urgent; onClicked: app.confirm("Remove mapping?", app.describe(details.job) + "\n\nBoth folders and their contents will remain.", "Remove", () => app.finish(["remove", details.job.id])) }
+          Item { Layout.fillWidth: true }
+          DriveButton {
+            primary: true; text: "Preview & run"; iconText: "󰑐"
+            onClicked: app.review("run", [details.job, details.job.exclude || [], !!details.job.versions], details.job)
+          }
         }
       }
     }
@@ -226,11 +247,11 @@ ShellRoot {
         required property var accept
         Heading { text: review.heading; Layout.fillWidth: true }
         Readout { text: review.text }
-        Button { text: review.button; Layout.alignment: Qt.AlignRight; highlighted: true; onClicked: review.accept() }
+        DriveButton { text: review.button; Layout.alignment: Qt.AlignRight; primary: true; onClicked: review.accept() }
       }
     }
     component Heading: Label {
-      font.bold: true; font.pixelSize: 19; wrapMode: Text.Wrap; textFormat: Text.PlainText
+      font.bold: true; font.pixelSize: Commons.Style.space(19); wrapMode: Text.Wrap; textFormat: Text.PlainText
     }
     component Readout: ScrollView {
       id: box
@@ -238,12 +259,15 @@ ShellRoot {
       Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 60
       contentWidth: availableWidth
       clip: true
-      TextArea { id: area; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText }
+      background: Rectangle { radius: Commons.Style.cornerRadius; color: app.surface }
+      TextArea { id: area; padding: 14; background: null; color: app.fg; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText }
     }
     Pane {
       anchors.fill: parent
-      padding: 18
-      font.pixelSize: 15
+      padding: Commons.Style.space(18)
+      background: Rectangle { color: app.bg }
+      font.family: Commons.Style.font.family
+      font.pixelSize: Commons.Style.font.body
       palette.window: app.bg
       palette.windowText: app.fg
       palette.text: app.fg
@@ -257,17 +281,19 @@ ShellRoot {
       palette.light: app.surface
       palette.dark: app.surface
       Shortcut { sequence: "Alt+Left"; onActivated: app.back() }
-      Shortcut { sequence: "Escape"; onActivated: Qt.quit() }
+      Shortcut { sequence: "Escape"; onActivated: shell.dismissed() }
       ColumnLayout {
         anchors.fill: parent
         spacing: 12
         RowLayout {
-          Button { text: "← Back"; flat: true; visible: pages.depth > 1; enabled: !app.busy; onClicked: app.back() }
-          Label { text: "Drive"; color: app.accent; font.bold: true }
+          DriveButton { text: "Back"; iconText: ""; quiet: true; visible: pages.depth > 1; enabled: !app.busy; onClicked: app.back() }
+          Label { text: app.account?.type === "drive" ? "󰊶" : "󰅧"; color: app.accent; font.pixelSize: Commons.Style.space(22) }
+          Label { text: "Drive"; color: app.fg; font.bold: true; font.pixelSize: Commons.Style.font.subtitle }
           Item { Layout.fillWidth: true }
           BusyIndicator { running: app.busy; visible: running; implicitWidth: 28; implicitHeight: 28 }
-          Button { text: "Cancel"; flat: true; onClicked: Qt.quit() }
+          DriveButton { text: "Cancel"; quiet: true; onClicked: shell.dismissed() }
         }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Qt.alpha(app.fg, 0.13) }
         Label { visible: app.problem !== ""; text: app.problem; textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true; maximumLineCount: 4; elide: Text.ElideRight; color: app.accent }
         StackView { id: pages; enabled: !app.busy; Layout.fillWidth: true; Layout.fillHeight: true; clip: true }
       }
