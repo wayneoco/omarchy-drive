@@ -133,6 +133,8 @@ func TestCaptureProgressStatsAndPlainTextFallback(t *testing.T) {
 		stats          testObject
 	}{
 		{`{"msg":"5 B / 10 B, 50%\n","stats":{"bytes":5,"totalBytes":10,"eta":2.5,"speed":2,"transfers":0,"checks":1}}`, "5 B / 10 B, 50%", testObject{"bytes": 5, "totalBytes": 10, "eta": 2.5, "speed": 2, "transfers": 0}},
+		{`{"msg":"copying","stats":{"bytes":6,"transferring":[{"name":"private/Report\n2026.txt","srcFs":"private"},{"name":"notes.md"}]}}`, "copying", testObject{"bytes": 6, "current_file": "Report 2026.txt", "active_files": 2}},
+		{`{"msg":"next","stats":{"transferring":[{"name":""},{"name":"sub/猫.txt"}]}}`, "next", testObject{"current_file": "猫.txt", "active_files": 1}},
 		{`{"msg":"calculating","stats":{"eta":null,"bytes":7}}`, "calculating", testObject{"bytes": 7}},
 		{"8 B / 10 B, 80%", "8 B / 10 B, 80%", nil},
 	} {

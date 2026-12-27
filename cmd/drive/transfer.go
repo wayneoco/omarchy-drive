@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 )
 
 func (j *mapping) remotePath() string {
@@ -241,17 +242,22 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 
 // rclone reports null ETA and can omit counters. Keep known zeros distinct.
 type transferStats struct {
-	Bytes      *int64   `json:"bytes,omitempty"`
-	TotalBytes *int64   `json:"totalBytes,omitempty"`
-	Speed      *float64 `json:"speed,omitempty"`
-	ETA        *float64 `json:"eta,omitempty"`
-	Transfers  *int64   `json:"transfers,omitempty"`
+	Bytes       *int64   `json:"bytes,omitempty"`
+	TotalBytes  *int64   `json:"totalBytes,omitempty"`
+	Speed       *float64 `json:"speed,omitempty"`
+	ETA         *float64 `json:"eta,omitempty"`
+	Transfers   *int64   `json:"transfers,omitempty"`
+	CurrentFile string   `json:"current_file,omitempty"`
+	ActiveFiles int      `json:"active_files,omitempty"`
 }
 
 func parseLogLine(line string) (text, progress string, stats *transferStats) {
 	var record struct {
 		Time, Level, Object, Msg string
-		Stats                    *transferStats
+		Stats                    *struct {
+			transferStats
+			Transferring []struct{ Name string }
+		}
 	}
 	text = line
 	if json.Unmarshal([]byte(line), &record) == nil && (record.Msg != "" || record.Stats != nil) {
@@ -266,7 +272,26 @@ func parseLogLine(line string) (text, progress string, stats *transferStats) {
 		if record.Time != "" {
 			text = record.Time + " " + text
 		}
-		stats = record.Stats
+		if record.Stats != nil {
+			stats = &record.Stats.transferStats
+			// Only show live names, never the last completed log object or
+			// rclone's source/destination filesystem details.
+			stats.CurrentFile, stats.ActiveFiles = "", 0
+			for _, file := range record.Stats.Transferring {
+				if file.Name == "" {
+					continue
+				}
+				if stats.ActiveFiles == 0 {
+					stats.CurrentFile = strings.Map(func(r rune) rune {
+						if !unicode.IsPrint(r) {
+							return ' '
+						}
+						return r
+					}, tailText(filepath.Base(file.Name), 256))
+				}
+				stats.ActiveFiles++
+			}
+		}
 	}
 	if stats != nil || strings.Contains(line, " / ") && strings.Contains(line, "%") {
 		progress = tailText(strings.TrimSpace(line), 160)

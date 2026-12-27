@@ -40,6 +40,9 @@ func stopRunningTransfer(t *testing.T, action string, args ...string) string {
 			if s.ActiveRun == nil || s.Stats == nil || s.Stats.Bytes == nil || *s.Stats.Bytes == 0 {
 				continue
 			}
+			if s.Stats.CurrentFile != "large" || s.Stats.ActiveFiles != 1 {
+				t.Errorf("unexpected live file stats: %+v", s.Stats)
+			}
 			log = s.ActiveRun.Log
 			if _, err := request([]string{"stop", "run-" + secondID}); !errors.Is(err, errRunEnded) {
 				t.Fatal("stale confirmation accepted")

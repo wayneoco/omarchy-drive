@@ -183,15 +183,28 @@ Scope {
       default: return "Check the transfer log, available space and folder permissions before retrying."
       }
     }
+    function retryJob(row) {
+      const meta = row[5]
+      if (row[2] || !meta?.log || row[3] === "manual" || state.active) return null
+      const job = state.jobs.find(j => j.id === row[3])
+      if (!job?.failed || !job.paused || job.account.name !== row[4] || job.mode !== meta.mode || job.reason !== meta.reason) return null
+      return state.history.find(h => h[3] === job.id)?.[5]?.log === meta.log ? job : null
+    }
     function showLog(row) {
       const meta = row[5]
       const id = meta ? meta.log : row[3]
       if (!id) { problem = "No log was saved for this transfer."; return }
       const label = (row[4] || "gdrive") + ":" + row[1]
+      const job = retryJob(row)
       const warning = !meta ? "Older shared log. It may describe a different transfer."
-                    : row[2] ? "" : guidance(meta.reason)
+                    : row[2] ? "" : guidance(meta.reason) + (row[3] === "manual"
+                      ? " Select the original account and choose the source and destination again. Existing files are skipped." : "")
       call(["log", id], text => confirm(meta ? "Transfer log" : "Shared log", label + "\n" +
-        new Date(row[0] * 1000).toLocaleString() + "\n\n" + (text || "No log output."), "Close", () => shell.dismissed(), warning))
+        new Date(row[0] * 1000).toLocaleString() + "\n\n" + (text || "No log output."),
+        job ? "Preview retry" : "Close", () => {
+          if (job) review("retry", {job, log: meta.log}, job)
+          else shell.dismissed()
+        }, warning))
     }
 
     function describe(j) {
@@ -225,8 +238,10 @@ Scope {
       const raw = JSON.stringify(payload)
       call(["preview", action, raw], log => {
         const change = action === "settings" ? payload[0].mode + " → " : ""
-        confirm(change + job.mode + " · review changes", describe(job) + "\n\n" + log,
-                action === "add" ? "Start transfer" : "Apply & run", () => finish(["start", action, raw]), warnings[job.mode])
+        const retry = action === "retry"
+        const notice = retry ? "This retries the whole mapping, which stays paused until you resume it.\n\n" : ""
+        confirm(change + job.mode + " · review changes", notice + describe(job) + "\n\n" + log,
+                retry ? "Retry now" : action === "add" ? "Start transfer" : "Apply & run", () => finish(["start", action, raw]), warnings[job.mode])
       })
     }
 

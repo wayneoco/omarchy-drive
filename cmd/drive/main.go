@@ -102,7 +102,7 @@ func request(args []string) (any, error) {
 			return nil, worker(action, args...)
 		}
 	case "start":
-		if len(args) > 0 && slices.Contains([]string{"once", "settings", "run", "add"}, args[0]) {
+		if len(args) > 0 && slices.Contains([]string{"once", "settings", "run", "retry", "add"}, args[0]) {
 			return nil, startTransfer(args)
 		}
 	}
