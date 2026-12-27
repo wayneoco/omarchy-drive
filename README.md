@@ -22,7 +22,16 @@ For the desktop dependencies below, the oldest compatible releases have not been
 | Quickshell / Qt | 0.3.2 (Omarchy build `2b4501a`) / 6.12.1 | QML dashboard, Qt Quick Controls and dialogs |
 | libnotify | 0.8.9 | `notify-send` for transfer notifications |
 
-The installer checks the packages above, the three feature minimums, `jq`, `flock` and a running systemd user session. To check your setup without installing anything, run `./install.sh --check`.
+The installer checks the packages above, the three feature minimums, `jq`, `flock` and a running systemd user session.
+
+## Before installation: connect a cloud account
+
+**Drive requires at least one configured rclone remote.** A remote is a name rclone uses for a storage connection. Run `rclone listremotes` to see which connections you already have.
+
+- If your remote is listed (for example, `gdrive:`), skip setup and continue to [Installation](#installation).
+- If it’s missing, run `rclone config`, choose **New remote**, select your storage provider and follow the sign-in prompts. Run `rclone listremotes` again to confirm the name appears.
+
+Authentication stays with rclone. See [Accounts](#accounts) for switching remotes and how Drive keeps each folder linked to its account.
 
 ## Installation
 
@@ -31,10 +40,11 @@ The UI is in English. Dialogs use the Omarchy palette when opened. The installer
 From the repository root, run this as your normal user in an Omarchy desktop session, **without sudo**:
 
 ```sh
+./install.sh --check  # Optional: verify dependencies and remotes without installing
 ./install.sh
 ```
 
-The script checks dependencies and configured remotes. If none exist, it offers to open `rclone config` in an interactive terminal. Authentication stays with rclone. The installer does not install system packages, start transfers or enable new schedules.
+If no remotes exist, the interactive installer offers to open `rclone config`. The installer does not install system packages, start transfers or enable new schedules.
 
 It validates and installs `community.omarchy-drive` under `~/.config/omarchy/plugins/`, installs the two user units under `~/.config/systemd/user/`, initializes missing state, reloads systemd and the shell plugins, and adds Drive to the bar. Opening the popup queries storage for the selected account.
 
@@ -46,7 +56,7 @@ Click the Drive icon to open the dashboard. Start with a disposable folder and r
 
 ## Accounts
 
-Configure accounts in `rclone config`. Click **Switch** under the dashboard title to choose a configured remote. The widget remembers the selection. New installations prefer Google Drive (`gdrive:` if available), otherwise use **Select remote**. Legacy mappings stay pinned to `gdrive:` even if it is missing.
+Click **Switch** under the dashboard title to choose a configured remote. The widget remembers the selection. New installations prefer Google Drive (`gdrive:` if available), otherwise use **Select remote**. Legacy mappings stay pinned to `gdrive:` even if it is missing.
 
 - Browsing, manual transfers, new mappings and **Sync now** use the selected remote. Switching does not move files or reassign mappings. Scheduled jobs continue on their own remotes. Activity and bar warnings cover all remotes.
 - Each mapping saves the remote name and backend type, not credentials. Missing or changed backends pause affected jobs. Never repoint an existing name to a different account of the same type: rclone’s remote list does not identify that change. Use a new name and a fresh mapping. Do not map aliases of the same storage to overlapping folders. Local folders must not overlap even across accounts.
