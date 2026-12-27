@@ -109,6 +109,8 @@ func preview(action string, args ...string) (string, error) {
 	return text, err
 }
 
+const mirrorDeleteLimit = "--max-delete threshold reached"
+
 func dryRun(args []string) (string, error) {
 	const limit = 58000
 	args = append(args, "--dry-run", "--color", "NEVER", "-v", "--retries", "1", "--low-level-retries", "2")
@@ -132,6 +134,9 @@ func dryRun(args []string) (string, error) {
 	}
 	text := strings.ToValidUTF8(string(buf), "�")
 	if err := cmd.Wait(); err != nil {
+		if strings.Contains(text, mirrorDeleteLimit) {
+			return "", errors.New("Mirror would delete more than ten files. Compare both folders before retrying. No transfer started.")
+		}
 		if strings.Contains(text, "Safety abort:") {
 			return "", errors.New("Rclone blocked this preview: too many deletions or every file changed. Check both folders and restore any missing files before retrying. No transfer started.")
 		}
@@ -241,7 +246,7 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 			message = "Two-way sync complete. Mapping paused."
 		}
 	} else if blocked {
-		reason, message = "deletions", "Deletion blocked. Select the folder in Drive → Preview & run to review."
+		reason, message = "deletions", "Deletion limit reached. Check both folders for changes before retrying."
 	}
 	return errors.Join(s.finish(j, run, started, reason, message), readErr)
 }
@@ -312,7 +317,7 @@ func (s *workerState) captureProgress(stderr io.Reader, log *os.File) (bool, err
 	scanner.Buffer(nil, limit)
 	for scanner.Scan() {
 		line, progress, stats := parseLogLine(strings.ToValidUTF8(scanner.Text(), "�"))
-		if strings.Contains(line, "Safety abort: too many deletes") {
+		if strings.Contains(line, "Safety abort: too many deletes") || strings.Contains(line, mirrorDeleteLimit) {
 			blocked = true
 		}
 		if len(line) >= limit {
