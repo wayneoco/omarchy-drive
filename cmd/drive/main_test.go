@@ -7,6 +7,41 @@ import (
 	"testing"
 )
 
+func TestDialogLocalFolder(t *testing.T) {
+	f := newDriveFixture(t)
+	path := f.home + "/Notes #1?"
+	mustTest(t, os.Rename(f.local, path))
+	f.local = path
+	f.seed(f.job("Backup"))
+	link, err := request([]string{"folder", firstID})
+	mustTest(t, err)
+	checkJSON(t, link, "file://"+f.home+"/Notes%20%231%3F")
+	mustTest(t, os.Rename(path, f.home+"/previous"))
+	mustTest(t, os.Mkdir(path, 0700))
+	for _, id := range []string{firstID, "https://invalid.example"} {
+		if _, err := request([]string{"folder", id}); err == nil {
+			t.Fatal("opened a replaced or unknown mapping")
+		}
+	}
+}
+
+func TestDialogLogTail(t *testing.T) {
+	f := newDriveFixture(t)
+	log := f.base + "/run-sample.log"
+	testWrite(t, log, "old"+strings.Repeat("x", 24000))
+	text, err := request([]string{"log", "run-sample"})
+	mustTest(t, err)
+	if text != strings.Repeat("x", 24000) {
+		t.Fatal("expected bounded tail")
+	}
+	mustTest(t, os.Symlink(log, f.base+"/shortcut.log"))
+	for _, id := range []string{"shortcut", "missing", "../outside"} {
+		if _, err := request([]string{"log", id}); err == nil {
+			t.Fatalf("unexpected log read: %s", id)
+		}
+	}
+}
+
 func TestDialogRemoteBrowser(t *testing.T) {
 	f := newDriveFixture(t)
 	account := cliJSON(f.first)

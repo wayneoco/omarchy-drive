@@ -23,16 +23,7 @@ func setTimer(enabled bool) error {
 func worker(action string, args ...string) error {
 	err := withWorkerLock(func(s *workerState) error {
 		if s.Active != "" {
-			if j := s.find(s.ActiveID); j != nil {
-				failed := true
-				j.Paused, j.Failed = true, &failed
-			}
-			s.Active, s.ActiveID, s.Progress = "", "", ""
-			if err := s.save(); err != nil {
-				return err
-			}
-			notify("Interrupted transfer. Review the affected folder before retrying.")
-			return nil
+			return s.interrupted()
 		}
 		return s.dispatch(action, args)
 	})
@@ -88,19 +79,23 @@ func (s *workerState) dispatch(action string, args []string) error {
 		if len(args) != 4 || args[0] != "Download" && args[0] != "Upload" || !filepath.IsAbs(args[1]) || args[2] != "" && !validRemotePath(args[2]) {
 			return errors.New("Invalid one-time transfer")
 		}
-		manual := &mapping{ID: "manual", Local: args[1]}
+		manual := &mapping{ID: "manual", Local: args[1], Mode: args[0]}
 		if err := decodeStrict([]byte(args[3]), &manual.Account); err != nil {
 			return err
 		}
+		started := time.Now()
 		prefix, err := require(manual.Account)
 		if err != nil {
-			return err
+			if !manual.Account.valid() {
+				return err
+			}
+			return errors.Join(err, s.preflightFailure(manual, started, "remote", "Cannot verify the configured remote."))
 		}
 		src, dst := manual.Local, prefix+args[2]
 		if args[0] == "Download" {
 			src, dst = dst, src
 		}
-		return s.transfer(manual, []string{"copy", src, dst, "--ignore-existing"})
+		return s.transfer(manual, []string{"copy", src, dst, "--ignore-existing"}, started)
 	}
 	if len(args) != 1 {
 		return errors.New("Invalid worker arguments")
@@ -154,6 +149,9 @@ func (s *workerState) applyReview(action, raw string) error {
 		return err
 	}
 	if action == "add" {
+		if draft.LastSuccess != 0 || draft.Reason != "" {
+			return errors.New("Invalid new mapping")
+		}
 		if _, err := require(draft.Account); err != nil {
 			return err
 		}
@@ -193,25 +191,16 @@ func (s *workerState) applyReview(action, raw string) error {
 	return s.runMapping(current, true)
 }
 
-func (s *workerState) pauseFailed(j *mapping, message string) error {
-	failed := true
-	j.Paused, j.Failed = true, &failed
-	if err := s.save(); err != nil {
-		return err
-	}
-	notify(message)
-	return nil
-}
-
 func (s *workerState) runMapping(j *mapping, reviewed bool) error {
+	started := time.Now()
 	if err := s.checkFolders(j, false); err != nil {
-		return s.pauseFailed(j, "Local folder missing or replaced. Mapping paused.")
+		return s.preflightFailure(j, started, "local", "Local folder missing or replaced. Mapping paused.")
 	}
 	if _, err := require(j.Account); err != nil {
-		return s.pauseFailed(j, "Cannot verify the configured remote. Mapping paused.")
+		return s.preflightFailure(j, started, "remote", "Cannot verify the configured remote. Mapping paused.")
 	}
 	if j.initialMerge() {
-		proceed, err := s.prepareMerge(j, reviewed)
+		proceed, err := s.prepareMerge(j, reviewed, started)
 		if err != nil || !proceed {
 			return err
 		}
@@ -220,5 +209,5 @@ func (s *workerState) runMapping(j *mapping, reviewed bool) error {
 	if err != nil {
 		return err
 	}
-	return s.transfer(j, args)
+	return s.transfer(j, args, started)
 }

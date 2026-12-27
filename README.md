@@ -58,6 +58,8 @@ Click the Drive icon to open the dashboard. Start with a disposable folder and r
 
 **Updates:** Run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
 
+**Downgrading:** Drive 0.9 reads older mappings and activity. After a transfer writes new mapping fields, 0.8 cannot read that state. A plugin backup alone is not a rollback. Do not delete state or restore stale bisync listings to work around this; use a compatible worker.
+
 ## Accounts
 
 Click **Switch** under the dashboard title to choose a configured remote. The widget remembers the selection. New installations prefer Google Drive (`gdrive:` if available), otherwise use **Select remote**. Legacy mappings stay pinned to `gdrive:` even if it is missing.
@@ -68,7 +70,11 @@ Click **Switch** under the dashboard title to choose a configured remote. The wi
 
 ## Dashboard
 
-The dashboard shows account storage where supported (including other Google services for Google Drive), remaining space, folder schedules, and sync status. Click any folder to open its settings. Scroll to reach additional mappings. Select an entry in **Activity** to see the latest log for that mapping. One-time transfers share one log.
+The dashboard shows account storage where supported (including other Google services for Google Drive), remaining space, folder schedules, and sync status. During a transfer, Drive displays bytes, speed, progress and estimated time remaining when rclone reports them. Short operations may finish before the first progress update.
+
+- **Folder details:** Click a folder to see its last successful transfer and estimated next check. The timer can run later if the machine is asleep or another transfer is running. A check that just waits for files is not a successful transfer. Older mappings may show **Not recorded**. Choose **Open ↗** to open the original local folder in your file manager.
+- **Activity:** Filter the last 30 results by account. Select a result for its log and, on failure, suggested next steps. New transfers, including one-time uploads and downloads, have separate logs. Duration, transferred bytes and file counts appear when known. Older entries point to shared logs that may have been overwritten.
+- **About:** See the installed Drive and rclone versions, author and license. **Check for updates** makes a manual request to GitHub for the latest stable release. It sends no account or transfer data. Drive does not download or install updates automatically.
 
 Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When entering a new folder name, **Back** returns to the current listing without creating anything. Earlier steps keep their selections while you go back. **Cancel** exits the workflow. In the Drive browser, **Up** goes to the parent directory, not the previous dialog. Going back does not undo folders you already created.
 
@@ -79,9 +85,9 @@ Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When ent
 - **Waiting for files**: if neither side of a new two-way mapping has included files, scheduled runs check file counts without starting bisync, creating placeholder files, logging transfers, or sending completion notifications. Manual mappings check when run. The first files on one side start the initial merge; if files appear on both sides before an unattended run, the mapping pauses for **Select folder → Preview & run**. Resume after review. A failed listing is not treated as empty. Once initialised, an empty folder is treated as a possible deletion, never an instruction to reset history.
 - Click a folder: preview and run one folder, pause future runs, resume, or remove the mapping without deleting files. Choose **Edit sync** to change the mode or schedule. **Save schedule** does not run a transfer or reset sync history; the timer checks the new interval against the last run. For mode changes review the dry run before choosing **Apply & run**. Switching to Two-way starts a fresh merge, not a comparison with old listings. Mirror is always manual. Paused mappings stay paused after the reviewed run. Paths, remote, exclusions and versioning stay fixed; use a new mapping to change endpoints. **Sync now** runs enabled folders, including manual mappings except mirrors. Pausing does not cancel an active transfer. Busy requests are rejected rather than queued.
 - A user timer checks scheduled folders once per minute after setup. Jobs run only while the user service manager runs. Failures pause the mapping; review Activity and retry manually before resuming. If bisync requires a resync, back up both sides and reconcile differences before recreating the mapping. Do not blindly resync.
-- Private local state, bisync listings and logs: `~/.local/state/omarchy-drive/`. Activity shows the last 30 results and the most recent log. Removing a mapping does not erase historical state. Do not delete state while using the plugin.
+- Private local state, bisync listings and logs: `~/.local/state/omarchy-drive/`. Drive retires individual run logs as their entries leave Activity. Logs are bounded; the viewer shows the last 24,000 bytes. Shared legacy logs and versioned files are not part of this cleanup. Removing a mapping does not erase historical state. Do not delete state while using the plugin.
 
-[Preview the folder, browser, protection and transfer windows](dialogs.png)
+[Preview folder details and activity](activity.png) · [Preview the browser, protections and transfer windows](dialogs.png)
 
 ## Folder protections
 

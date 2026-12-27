@@ -19,8 +19,9 @@ Scope {
     readonly property var page: pages.currentItem
     title: page ? page.heading + " · Omarchy Drive" : "Omarchy Drive"
     readonly property bool compact: ["upload", "switch"].includes(shell.request.action) && pages.depth <= 2
-    implicitWidth: Commons.Style.space(compact ? 460 : page?.wide ? 650 : 526)
-    implicitHeight: Commons.Style.space(compact ? 286 : page?.wide ? 556 : 444)
+    readonly property bool wide: ["manage", "activity"].includes(requestAction) || !!page?.wide
+    implicitWidth: Commons.Style.space(compact ? 460 : wide ? 650 : 526)
+    implicitHeight: Commons.Style.space(compact ? 286 : wide ? 556 : 444)
     minimumSize: Qt.size(370, compact ? 260 : 430)
     visible: true
     onVisibleChanged: if (!visible) shell.dismissed()
@@ -107,17 +108,38 @@ Scope {
         if (job) push(detailsPage, {job})
         else problem = "Mapping no longer exists. Reopen Drive."
       } else if (action === "activity") {
-        if (!state.history.length) { problem = "No transfers yet."; return }
-        const rows = state.history.map(h => (h[2] ? "Complete" : "Failed") + "  ·  " + (h[4] || "gdrive") + ":" + h[1] +
-          "\n" + new Date(h[0] * 1000).toLocaleString())
-        select("Recent activity", rows, i =>
-          call(["log", state.history[i][3]], text => confirm("Latest log", text, "Close", () => shell.dismissed())))
+        push(activityPage, {})
       } else problem = "Unknown Drive action."
     }
-    Component.onCompleted: call(["state"], data => {
-      state = data
-      start(shell.request.action)
-    })
+    Component.onCompleted: {
+      if (requestAction === "about") call(["about"], info => push(aboutPage, {info}))
+      else call(["state"], data => {
+        state = data
+        start(requestAction)
+      })
+    }
+
+    function guidance(reason) {
+      switch (reason) {
+      case "local": return "Check that the original folder is mounted and accessible. If it was replaced, create a new mapping."
+      case "remote": return "Check the saved remote name, type and credentials in rclone. Switching dashboard accounts does not reassign a mapping."
+      case "interrupted": return "Transfer interrupted. Compare both folders before retrying."
+      case "deletions": return "Deletion limit reached. Restore any unexpected missing files before approving changes."
+      case "both": return "Files appeared on both sides. Review the first merge carefully: newer files win collisions."
+      case "listing": return "Drive could not list both folders. Check connectivity and permissions."
+      default: return "Check the transfer log, available space and folder permissions before retrying."
+      }
+    }
+    function showLog(row) {
+      const meta = row[5]
+      const id = meta ? meta.log : row[3]
+      if (!id) { problem = "No log was saved for this transfer."; return }
+      const label = (row[4] || "gdrive") + ":" + row[1]
+      const warning = !meta ? "Older shared log. It may describe a different transfer."
+                    : row[2] ? "" : guidance(meta.reason)
+      call(["log", id], text => confirm(meta ? "Transfer log" : "Shared log", label + "\n" +
+        new Date(row[0] * 1000).toLocaleString() + "\n\n" + (text || "No log output."), "Close", () => shell.dismissed(), warning))
+    }
 
     function describe(j) {
       const cadence = {0: "Manual", 15: "Every 15 minutes", 60: "Hourly", 1440: "Daily"}
@@ -155,6 +177,8 @@ Scope {
       })
     }
 
+    Component { id: aboutPage; About { app: shell.dialogWindow } }
+    Component { id: activityPage; Activity { app: shell.dialogWindow } }
     Component { id: browserPage; Browser { app: shell.dialogWindow } }
     Component { id: protectionPage; Protections { app: shell.dialogWindow } }
     Component { id: settingsPage; SyncSettings { app: shell.dialogWindow } }
@@ -169,12 +193,6 @@ Scope {
         spacing: 6
         model: choices
         readonly property string glyph: shell.request.action === "upload" ? "󰕒" : shell.request.action === "activity" ? "󰋚" : "󰅧"
-        header: Label {
-          visible: shell.request.action === "activity"
-          height: visible ? implicitHeight + 12 : 0
-          text: "Select a transfer to view its latest log."
-          color: app.muted
-        }
         ScrollBar.vertical: ScrollBar {}
         delegate: ItemDelegate {
           required property string modelData
@@ -233,16 +251,32 @@ Scope {
         id: details
         required property var job
         readonly property string heading: app.basename(job.local)
+        readonly property bool wide: true
+        readonly property var latest: app.state.history.find(row => row[3] === job.id)
+        readonly property var success: app.state.history.find(row => row[3] === job.id && row[2])
         readonly property string glyph: "󰉋"
         readonly property string actionLabel: "Preview & run"
         function submit() { app.review("run", [job, job.exclude || [], !!job.versions], job) }
         spacing: 12
-        FolderSummary { Layout.fillHeight: true; Layout.fillWidth: true; job: details.job }
+        Label {
+          visible: details.job.failed === true
+          Layout.fillWidth: true; wrapMode: Text.Wrap; color: Commons.Color.urgent
+          text: app.guidance(details.job.reason || (details.job.blocked ? "deletions" : "transfer")) + " Review and run successfully before resuming."
+        }
+        FolderSummary {
+          Layout.fillHeight: true; Layout.fillWidth: true; job: details.job
+          active: app.state.active_id === details.job.id
+          lastSuccess: details.job.last_success || details.success?.[0] || 0
+          onOpenFolder: app.call(["folder", details.job.id], url => {
+            if (!Qt.openUrlExternally(url)) app.problem = "Could not open the file manager."
+          })
+        }
         Flow {
           Layout.fillWidth: true; spacing: 6
           DriveButton { text: "Edit sync"; onClicked: app.settings(details.job) }
           DriveButton { text: "Protections"; onClicked: app.protections(details.job, false) }
           DriveButton { text: details.job.paused ? "Resume" : "Pause"; enabled: !details.job.failed; onClicked: app.finish([details.job.paused ? "resume" : "pause", details.job.id]) }
+          DriveButton { text: "View log"; visible: !!details.latest; onClicked: app.showLog(details.latest) }
           DriveButton { text: "Remove mapping"; quiet: true; foreground: Commons.Color.urgent; onClicked: app.confirm("Remove mapping?", app.describe(details.job) + "\n\nBoth folders and their contents will remain.", "Remove", () => app.finish(["remove", details.job.id])) }
         }
       }
@@ -342,7 +376,9 @@ Scope {
             id: cancel
             anchors.right: submitButton.visible ? submitButton.left : parent.right
             anchors.rightMargin: submitButton.visible ? 6 : 0
-            text: "Cancel"; width: app.width < 440 ? implicitWidth : 116
+            visible: submitButton.text !== "Close"
+            text: ["about", "activity"].includes(app.requestAction) ? "Close" : "Cancel"
+            width: app.width < 440 ? implicitWidth : 116
             onClicked: shell.dismissed()
           }
           DriveButton {

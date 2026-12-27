@@ -23,6 +23,8 @@ type testState struct {
 	History          [][]any
 	Active, Progress string
 	ActiveID         string `json:"active_id"`
+	Stats            testObject
+	ActiveRun        testObject `json:"active_run"`
 }
 
 const (
@@ -162,7 +164,7 @@ func (f *driveFixture) state() testState {
 	decoder := json.NewDecoder(strings.NewReader(f.snapshot()))
 	decoder.UseNumber() // preserve even large inode numbers in edits
 	mustTest(f.t, decoder.Decode(&s))
-	if s.Active != "" || s.ActiveID != "" || s.Progress != "" {
+	if s.Active != "" || s.ActiveID != "" || s.Progress != "" || s.Stats != nil || s.ActiveRun != nil {
 		f.t.Fatalf("transfer still marked active: %+v", s)
 	}
 	return s
@@ -225,7 +227,16 @@ func TestWorkerBackupMirrorAndRemoteVersions(t *testing.T) {
 	checkFile(t, f.remote+"/extra", "remote only")
 	checkMissing(t, f.remote+"/cache.tmp")
 	current := f.onlyJob()
-	checkJSON(t, f.state().History, [][]any{{current["last"], "local", true, firstID, "firsttest"}})
+	checkJSON(t, current["last_success"], current["last"])
+	meta := f.checkLatest("Backup", "")
+	checkJSON(t, meta["bytes"], 7)
+	checkJSON(t, meta["files"], 1)
+	checkJSON(t, f.state().History, [][]any{{current["last"], "local", true, firstID, "firsttest", meta}})
+	log, err := transferLog(meta["log"].(string))
+	mustTest(t, err)
+	if !strings.Contains(log, "doc: Copied") || strings.Contains(log, `"stats":`) {
+		t.Fatalf("expected readable rclone log, got %q", log)
+	}
 	for _, key := range []string{"id", "local", "remote", "account", "identity", "versions", "exclude"} {
 		checkJSON(t, current[key], job[key])
 	}
@@ -235,6 +246,10 @@ func TestWorkerBackupMirrorAndRemoteVersions(t *testing.T) {
 	checkFile(t, f.remote+"/doc", "updated")
 	f.do("run", run)
 	checkFile(t, f.remote+"/doc", "another update")
+	if f.checkLatest("Backup", "")["log"] == meta["log"] {
+		t.Fatal("reused a mapping log")
+	}
+	checkFile(t, f.base+"/"+meta["log"].(string)+".log", log)
 	checkVersions(t, f.home+"/first/"+archiveName+"/"+firstID, "doc", "one", "updated")
 	edit := cliJSON([]any{f.onlyJob(), "Mirror", 0})
 	f.dryRun("settings", edit, "extra")
@@ -356,6 +371,7 @@ func TestWorkerTwoWayEmptyUntilLocalFilesAppear(t *testing.T) {
 		t.Fatalf("unexpected waiting job: %v", waiting)
 	}
 	checkJSON(t, f.state().History, []any{})
+	checkJSON(t, waiting["last_success"], nil)
 	checkMissing(t, f.base+"/"+firstID, f.home+"/notify-send.log")
 	waiting["last"] = 0
 	f.seed(waiting)
@@ -398,7 +414,9 @@ func TestWorkerTwoWayBothSidesRequireReview(t *testing.T) {
 		t.Fatalf("unreviewed merge not paused: %v", job)
 	}
 	checkMissing(t, f.remote+"/a", f.local+"/b")
-	checkJSON(t, f.state().History, [][]any{{job["last"], "local", false, firstID, "firsttest"}})
+	meta := f.checkLatest("Two-way", "both")
+	checkJSON(t, job["reason"], "both")
+	checkJSON(t, f.state().History, [][]any{{job["last"], "local", false, firstID, "firsttest", meta}})
 	f.do("run", cliJSON([]any{job, []string{}, false}))
 	checkFile(t, f.remote+"/a", "here")
 	checkFile(t, f.local+"/b", "there")
@@ -416,6 +434,8 @@ func TestWorkerTwoWayMissingRemoteIsNotEmpty(t *testing.T) {
 		t.Fatalf("missing remote should pause: %v", job)
 	}
 	checkMissing(t, f.remote)
+	checkJSON(t, job["reason"], "listing")
+	f.checkLatest("Two-way", "listing")
 }
 
 func TestWorkerTwoWayDeletionRequiresReview(t *testing.T) {
@@ -428,12 +448,16 @@ func TestWorkerTwoWayDeletionRequiresReview(t *testing.T) {
 	}
 	f.do("add", cliJSON(job))
 	checkJSON(t, f.onlyJob()["ready"], true)
+	success := f.onlyJob()["last"]
 	mustTest(t, os.Remove(f.local+"/1"))
 	f.do("all")
 	blocked := f.onlyJob()
 	if blocked["paused"] != true || blocked["blocked"] != true || blocked["failed"] != true {
 		t.Fatalf("unattended deletion not blocked: %v", blocked)
 	}
+	checkJSON(t, blocked["last_success"], success)
+	checkJSON(t, blocked["reason"], "deletions")
+	f.checkLatest("Two-way", "deletions")
 	checkFile(t, f.remote+"/1", "original")
 	_ = worker("resume", firstID)
 	checkJSON(t, f.onlyJob(), blocked)
@@ -442,6 +466,9 @@ func TestWorkerTwoWayDeletionRequiresReview(t *testing.T) {
 	if reviewed["paused"] != true || reviewed["failed"] != false || reviewed["blocked"] == true {
 		t.Fatalf("unexpected post-review state: %v", reviewed)
 	}
+	checkJSON(t, reviewed["last_success"], reviewed["last"])
+	checkJSON(t, reviewed["reason"], nil)
+	f.checkLatest("Two-way", "")
 	checkMissing(t, f.remote+"/1")
 	checkVersions(t, f.home+"/first/"+archiveName+"/"+firstID, "1", "original")
 	f.do("resume", firstID)
@@ -521,7 +548,13 @@ func TestWorkerUnavailableAccountNeverFallsBack(t *testing.T) {
 				t.Fatalf("unavailable remote did not pause: %v", paused)
 			}
 			checkMissing(t, f.remote+"/file", f.other+"/file")
-			checkJSON(t, f.state().History, []any{})
+			checkJSON(t, paused["reason"], "remote")
+			checkJSON(t, paused["last"], 0)
+			checkJSON(t, paused["last_success"], nil)
+			f.checkLatest("Backup", "remote")
+			if h := f.state().History; len(h) != 1 || h[0][4] != account["name"] {
+				t.Fatalf("expected one failure for the bound account, got %v", h)
+			}
 		})
 	}
 }
@@ -569,10 +602,14 @@ func TestWorkerOnceUsesSelectedAccountAndIgnoresExisting(t *testing.T) {
 	if len(s.History) != 2 || len(s.Jobs) != 0 {
 		t.Fatalf("unexpected once state: %+v", s)
 	}
-	for _, event := range s.History {
-		if len(event) != 5 || event[2] != true || event[3] != "manual" || event[4] != "secondtest" {
+	for i, event := range s.History {
+		if len(event) != 6 || event[2] != true || event[3] != "manual" || event[4] != "secondtest" {
 			t.Fatalf("unexpected once event: %v", event)
 		}
+		checkJSON(t, event[5].(testObject)["mode"], []string{"Download", "Upload"}[i])
+	}
+	if s.History[0][5].(testObject)["log"] == s.History[1][5].(testObject)["log"] {
+		t.Fatal("manual transfers must not share a log")
 	}
 }
 
@@ -627,7 +664,10 @@ func TestWorkerReplacedLocalFolder(t *testing.T) {
 		t.Fatalf("replaced folder did not pause: %v", paused)
 	}
 	checkMissing(t, f.remote+"/private")
-	checkJSON(t, f.state().History, []any{})
+	checkJSON(t, paused["reason"], "local")
+	checkJSON(t, paused["last"], 0)
+	f.checkLatest("Backup", "local")
+	checkJSON(t, len(f.state().History), 1)
 }
 
 func TestWorkerInvalidRequestsLeaveStateUnchanged(t *testing.T) {
@@ -696,5 +736,8 @@ func TestWorkerInterruptedTransferPausesBeforeRetry(t *testing.T) {
 		t.Fatalf("interrupted transfer did not pause: %v", paused)
 	}
 	checkMissing(t, f.remote+"/file")
-	checkJSON(t, f.state().History, []any{})
+	checkJSON(t, paused["reason"], "interrupted")
+	checkJSON(t, paused["last"], 0)
+	f.checkLatest("Backup", "interrupted")
+	checkJSON(t, len(f.state().History), 1)
 }

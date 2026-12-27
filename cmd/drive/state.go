@@ -12,33 +12,37 @@ import (
 )
 
 type workerState struct {
-	dir      string
-	Account  *Account          `json:"account"`
-	Jobs     []*mapping        `json:"jobs"`
-	History  []json.RawMessage `json:"history"`
-	Active   string            `json:"active,omitempty"`
-	ActiveID string            `json:"active_id,omitempty"`
-	Progress string            `json:"progress,omitempty"`
+	dir       string
+	Account   *Account          `json:"account"`
+	Jobs      []*mapping        `json:"jobs"`
+	History   []json.RawMessage `json:"history"`
+	Active    string            `json:"active,omitempty"`
+	ActiveID  string            `json:"active_id,omitempty"`
+	Progress  string            `json:"progress,omitempty"`
+	Stats     *transferStats    `json:"stats,omitempty"`
+	ActiveRun *activeRun        `json:"active_run,omitempty"`
 }
 
 // Keep absent optional fields distinct from explicit false/[] in review snapshots.
 type mapping struct {
-	ID       string    `json:"id"`
-	Account  Account   `json:"account"`
-	Local    string    `json:"local"`
-	Remote   string    `json:"remote"`
-	Identity []uint64  `json:"identity"`
-	Mode     string    `json:"mode"`
-	Minutes  int       `json:"minutes"`
-	Last     int64     `json:"last"`
-	Paused   bool      `json:"paused"`
-	Ready    bool      `json:"ready"`
-	Waiting  bool      `json:"waiting,omitempty"`
-	Baseline string    `json:"baseline,omitempty"`
-	Failed   *bool     `json:"failed,omitempty"`
-	Blocked  *bool     `json:"blocked,omitempty"`
-	Versions *bool     `json:"versions,omitempty"`
-	Exclude  *[]string `json:"exclude,omitempty"`
+	ID          string    `json:"id"`
+	Account     Account   `json:"account"`
+	Local       string    `json:"local"`
+	Remote      string    `json:"remote"`
+	Identity    []uint64  `json:"identity"`
+	Mode        string    `json:"mode"`
+	Minutes     int       `json:"minutes"`
+	Last        int64     `json:"last"`
+	LastSuccess int64     `json:"last_success,omitempty"`
+	Reason      string    `json:"reason,omitempty"`
+	Paused      bool      `json:"paused"`
+	Ready       bool      `json:"ready"`
+	Waiting     bool      `json:"waiting,omitempty"`
+	Baseline    string    `json:"baseline,omitempty"`
+	Failed      *bool     `json:"failed,omitempty"`
+	Blocked     *bool     `json:"blocked,omitempty"`
+	Versions    *bool     `json:"versions,omitempty"`
+	Exclude     *[]string `json:"exclude,omitempty"`
 }
 
 func (j *mapping) patterns() []string {
@@ -111,6 +115,18 @@ func decodeMapping(raw []byte, legacy bool) (mapping, error) {
 	}
 	if !j.Account.valid() || len(j.Identity) != 2 || !safeComponent(j.ID) || j.Baseline != "" && !safeComponent(j.Baseline) {
 		return j, errors.New("Invalid mapping identity")
+	}
+	if j.LastSuccess < 0 {
+		return j, errors.New("Invalid last success")
+	}
+	switch j.Reason {
+	case "":
+	case "local", "remote", "interrupted", "deletions", "both", "listing", "transfer":
+		if j.Failed == nil || !*j.Failed {
+			return j, errors.New("Failure reason without a failed mapping")
+		}
+	default:
+		return j, errors.New("Invalid failure reason")
 	}
 	if err := checkSettings(j.Mode, j.Minutes); err != nil {
 		return j, err

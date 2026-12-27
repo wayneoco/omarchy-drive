@@ -22,6 +22,22 @@ ColumnLayout {
 
   function t(key) { return catalog.t(key) }
   function gib(bytes) { return Commons.I18n.formatNumber(bytes / 1073741824, 1) }
+  function known(value) { return Number.isFinite(value) && value >= 0 }
+  function sizeText(bytes) {
+    const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
+    let unit = 0
+    while (bytes >= 1024 && unit < units.length - 1) {
+      bytes /= 1024
+      unit++
+    }
+    return Commons.I18n.formatNumber(bytes, unit && bytes < 100 ? 1 : 0) + " " + units[unit]
+  }
+  function etaText(seconds) {
+    const minutes = Math.floor(seconds / 60)
+    if (minutes >= 60) return t("etaHours").arg(Commons.I18n.formatNumber(Math.floor(minutes / 60))).arg(Commons.I18n.formatNumber(minutes % 60))
+    if (minutes) return t("etaMinutes").arg(Commons.I18n.formatNumber(minutes)).arg(Commons.I18n.formatNumber(Math.floor(seconds % 60)))
+    return t("etaSeconds").arg(Commons.I18n.formatNumber(Math.floor(seconds)))
+  }
   function cadence(minutes) {
     if (!minutes) return t("manual")
     if (minutes === 60) return t("hourly")
@@ -72,7 +88,8 @@ ColumnLayout {
     property bool strong: false
     property bool compact: false
     implicitHeight: Style.space(compact ? 30 : 38)
-    implicitWidth: caption.implicitWidth + Style.space(20)
+    readonly property real captionWidth: icon.implicitWidth + caption.spacing + title.implicitWidth
+    implicitWidth: captionWidth + Style.space(20)
     resting: strong ? panel.accent : compact ? "transparent" : Qt.alpha(panel.ink, 0.075)
     hover: strong ? Qt.alpha(panel.accent, 0.85) : Qt.alpha(panel.ink, 0.13)
     onClicked: panel.request(action, "")
@@ -81,13 +98,17 @@ ColumnLayout {
       anchors.centerIn: parent
       spacing: Style.space(7)
       Label {
+        id: icon
         anchors.verticalCenter: parent.verticalCenter
+        visible: button.width >= button.captionWidth + Style.space(8)
         text: button.glyph
         color: button.strong ? Commons.Color.background : panel.accent
         font.pixelSize: Style.space(17)
       }
       Label {
+        id: title
         anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(implicitWidth, Math.max(0, button.width - Style.space(8)))
         text: panel.t(button.action)
         font.bold: !button.compact
         color: button.strong ? Commons.Color.background : panel.ink
@@ -161,12 +182,68 @@ ColumnLayout {
     Action { action: "upload"; glyph: "󰕒"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
     Action { action: "download"; glyph: "󰇚"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
   }
-  Label {
+  ColumnLayout {
+    id: transfer
+    readonly property var stats: panel.info.stats
+    readonly property bool hasBytes: panel.known(stats?.bytes)
+    readonly property bool hasSpeed: panel.known(stats?.speed)
+    readonly property bool hasEta: panel.known(stats?.eta)
+    readonly property bool hasTotal: hasBytes && panel.known(stats.totalBytes) && stats.totalBytes > 0
+    readonly property real percent: hasTotal ? Math.min(100, stats.bytes * 100 / stats.totalBytes) : 0
     visible: !!panel.info.active
     Layout.fillWidth: true
-    color: panel.accent
-    text: panel.info.progress || panel.t("busy").arg(panel.info.active || "")
-    elide: Text.ElideMiddle
+    spacing: Style.space(5)
+    RowLayout {
+      Layout.fillWidth: true
+      Label {
+        Layout.fillWidth: true
+        color: panel.accent
+        text: panel.t("busy").arg(panel.info.active || "")
+        elide: Text.ElideMiddle
+      }
+      Label {
+        visible: transfer.hasTotal
+        color: panel.accent
+        text: panel.t("percent").arg(Commons.I18n.formatNumber(Math.floor(transfer.percent)))
+      }
+    }
+    Rectangle {
+      visible: transfer.hasTotal
+      Layout.fillWidth: true
+      implicitHeight: Style.space(5); radius: height / 2
+      color: Qt.alpha(panel.ink, 0.11)
+      Rectangle {
+        width: parent.width * transfer.percent / 100
+        height: parent.height; radius: parent.radius
+        color: panel.accent
+      }
+    }
+    Flow {
+      id: metrics
+      visible: transfer.hasBytes || transfer.hasSpeed || transfer.hasEta
+      Layout.fillWidth: true
+      spacing: Style.space(12)
+      component Metric: Label {
+        width: Math.min(implicitWidth, parent.width)
+        font.pixelSize: Style.font.bodySmall
+        color: panel.muted
+      }
+      Metric {
+        color: panel.ink
+        text: !transfer.hasBytes ? "" : transfer.hasTotal
+          ? panel.t("amount").arg(panel.sizeText(transfer.stats.bytes)).arg(panel.sizeText(transfer.stats.totalBytes))
+          : panel.t("transferred").arg(panel.sizeText(transfer.stats.bytes))
+      }
+      Metric { text: transfer.hasSpeed ? panel.t("speed").arg(panel.sizeText(transfer.stats.speed)) : "" }
+      Metric { text: transfer.hasEta ? panel.etaText(transfer.stats.eta) : "" }
+    }
+    Label {
+      visible: !metrics.visible && !!panel.info.progress
+      Layout.fillWidth: true
+      color: panel.muted; font.pixelSize: Style.font.bodySmall
+      text: panel.info.progress || ""
+      elide: Text.ElideMiddle
+    }
   }
   ColumnLayout {
     Layout.fillWidth: true
@@ -248,12 +325,13 @@ ColumnLayout {
   Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Qt.alpha(panel.ink, 0.11) }
   RowLayout {
     Layout.fillWidth: true
-    Action { action: "activity"; glyph: "󰋚"; compact: true }
+    Action { action: "activity"; glyph: "󰋚"; compact: true; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth }
+    Action { action: "about"; glyph: "󰋽"; compact: true; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth }
     Item { Layout.fillWidth: true }
     Action {
       action: "all"; glyph: "󰑐"; strong: true
       enabled: panel.canSync && !panel.info.active
-      Layout.preferredWidth: Style.space(146)
+      Layout.fillWidth: true; Layout.preferredWidth: Style.space(146); Layout.maximumWidth: Style.space(146)
     }
   }
 }
