@@ -34,6 +34,8 @@ case "$*" in
         [[ $TEST_DEPLOY != persistent && $(wc -l < "$HOME/attempts") -gt 1 ]] || exit 1 ;;
     esac
     touch "$HOME/reloaded" ;;
+  '--user is-enabled --quiet omarchy-drive.timer'|'--user is-active --quiet omarchy-drive.timer')
+    [[ ${TEST_TIMER:-} != broken ]] ;;
   '--user disable --now omarchy-drive.timer') touch "$HOME/stopped" ;;
   *) exit 1 ;;
 esac
@@ -113,15 +115,22 @@ grep -q 'Go 1.23' output
 rm bin/go
 cat > bin/rclone <<'SH'
 #!/usr/bin/env bash
+echo 'private-fixture-error' >&2
 [[ $* == version ]] && echo 'rclone v1.75.9'
 SH
 chmod +x bin/rclone
+TEST_SYSTEMD=253 reject --doctor
+grep -q '2 failure(s)' output
+if grep -q 'private-fixture-error' output; then exit 1; fi
 reject --check
 grep -q 'rclone 1.76.0' output
 reject
 grep -q 'rclone 1.76.0' output
 [[ ! -e $plugin && ! -e $state ]]
 rm bin/rclone
+run --doctor
+grep -q 'Plugin not installed' output
+[[ ! -e $RCLONE_CONFIG && ! -e $state && ! -e $plugin ]]
 touch "$RCLONE_CONFIG"
 reject --check
 grep -q 'rclone config' output
@@ -160,6 +169,36 @@ check_preserved() {
   cmp expected "$state/state.json"
   cmp expected-listing "$state/baseline/docs.path1.lst"
 }
+# Diagnostics must work with no usable remote configuration and must never
+# print account names, saved paths or raw backend errors, even on failure.
+rm "$HOME/reloaded"
+mv "$RCLONE_CONFIG" saved-config
+run --doctor
+grep -q 'Sync timer enabled and active' output
+if grep -Eq 'test home|fixture|Documents|/tmp/' output; then exit 1; fi
+TEST_TIMER=broken reject --doctor
+grep -q 'disabled or inactive' output
+flock "$state/lock" "$script" --doctor >output
+grep -q 'Drive is busy' output
+grep -q 'Mount checks deferred' output
+[[ ! -e $RCLONE_CONFIG && ! -e $HOME/reloaded && ! -e $HOME/stopped ]]
+mv saved-config "$RCLONE_CONFIG"
+check_preserved
+jq '.active="private-job"' expected > "$state/state.json"
+reject --doctor
+grep -q 'Interrupted transfer' output
+jq -e '.active=="private-job"' "$state/state.json" >/dev/null
+if grep -Eq 'private-job|fixture|Documents|/tmp/' output; then exit 1; fi
+cp expected "$state/state.json"
+printf 'private-invalid' > "$state/preferences.json"
+mkdir -p "$state/write-cache/invalid"
+reject --doctor
+grep -q 'Cannot read transfer preferences' output
+grep -q 'Cannot verify mount records' output
+if grep -q 'private-invalid' output; then exit 1; fi
+rm "$state/preferences.json"
+rmdir "$state/write-cache/invalid" "$state/write-cache"
+touch "$HOME/reloaded"
 # Replace the fixture by rename; the just-executed candidate can still be mapped.
 cp expected-drive "$plugin/old"
 printf '# older release\n' >> "$plugin/old"

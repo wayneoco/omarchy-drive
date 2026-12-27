@@ -32,6 +32,7 @@ Browse cloud files, mount accounts and schedule folder transfers from the Omarch
 | Edit files directly on a remote | [Write access and pending uploads](docs/mounting.md#mount-with-write-access) — requires rclone 1.76+ in the 1.x series |
 | Limit bandwidth or change notifications | [Transfer preferences](docs/synchronization.md#transfer-preferences) |
 | Recover an older file or review stored versions | [Version recovery and cleanup](docs/recovery.md) |
+| Check installation health without contacting the cloud | [`./install.sh --doctor`](docs/troubleshooting.md#run-local-diagnostics) |
 | Resolve a failed transfer or interrupted mount | [Troubleshooting](docs/troubleshooting.md) |
 
 **Keep an independent backup.** Two-way sync can propagate deletions. Mirror can delete destination files. Writable mounts change cloud files directly, bypassing Drive’s previews, version history and deletion limits. [Review folder protections](docs/synchronization.md#folder-protections) before using important data.

@@ -2,6 +2,21 @@
 
 [Omarchy Drive](../README.md) · [Installation](installation.md) · [Sync and transfers](synchronization.md) · [Mounts](mounting.md)
 
+## Run local diagnostics
+
+From a trusted checkout or extracted release on your Omarchy desktop, run:
+
+```sh
+./install.sh --doctor
+```
+
+Unlike `--check`, this is a local health report, not an installation preflight. It checks prerequisites without reading your rclone configuration or contacting cloud accounts. With Drive installed, it also compares the plugin assets and user units with this checkout and asks the installed worker to inspect saved state, preferences, mount records and writable session markers. Scheduled folders require an active, enabled timer. The report uses fixed messages rather than printing raw errors, paths, folder names, accounts or tokens. Review it before sharing.
+
+- **FAIL** (exit 1): investigate before proceeding. For interrupted transfers, review Activity. For a detached writable session, preserve the cache and follow [writable recovery](mounting.md#cache-and-interrupted-writes).
+- **WARN** (exit 0 if there are no failures): for example, Drive is busy, optional FUSE support is missing or the installed assets differ from this checkout. If busy, run again when idle. Before the first install, only prerequisites are checked.
+
+The command does not build, repair, start a transfer, mount anything or change your timer. Use a trusted installation: it executes the installed worker and cannot authenticate its binary. Older workers without diagnostic support cannot report local state. A clean report does not verify credentials, remote connectivity, upload completion or file contents. Check **Mounts** for live upload status.
+
 ## Installation fails or the widget is missing
 
 Run `./install.sh --check` from the extracted release as your normal desktop user. Check the [required packages](installation.md#requirements), then run `rclone listremotes` locally to confirm that rclone can see your accounts. Do not post that output publicly.

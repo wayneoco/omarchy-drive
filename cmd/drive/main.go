@@ -64,6 +64,10 @@ func request(args []string) (any, error) {
 	switch action {
 	case "mounts", "mount", "mount-write", "recover-mount", "open-mount", "unmount":
 		return mountRequest(action, args)
+	case "doctor":
+		if len(args) == 0 {
+			return diagnose(), nil
+		}
 	case "state":
 		return readState()
 	case "stop":
