@@ -2,7 +2,7 @@
 
 Browse cloud files, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses Quickshell for the dashboard, GTK for dialogs and rclone for file transfers. It is not an official Omarchy or rclone project.
 
-<img src="dashboard.png" width="412" alt="Example Drive dashboard with storage, transfer actions and folder sync schedules">
+<img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing storage usage, transfer controls and folder sync schedules">
 
 ## Requirements
 
