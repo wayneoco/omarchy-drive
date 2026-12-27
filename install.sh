@@ -3,7 +3,6 @@
 set -euo pipefail
 umask 077
 
-fail() { printf 'Drive: %s\n' "$*" >&2; exit 1; }
 usage() { echo 'Usage: ./install.sh [--check]'; }
 [[ $# -le 1 ]] || { usage; exit 2; }
 case ${1:-} in
@@ -13,30 +12,8 @@ case ${1:-} in
   *) usage; exit 2 ;;
 esac
 
-(( EUID != 0 )) || fail 'Run as your desktop user, without sudo.'
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-plugin=community.omarchy-drive
-target="$HOME/.config/omarchy/plugins/$plugin"
-units="$HOME/.config/systemd/user"
-state="$HOME/.local/state/omarchy-drive"
-
-lock_drive() {
-  flock -n 9 || fail 'A Drive transfer is running. Wait for it to finish, then retry.'
-}
-
-check_state() {
-  jq -e '(.jobs | type == "array") and (.active | not)' "$state/state.json" >/dev/null ||
-    fail 'Drive state is invalid or reports an interrupted transfer. Review it before updating.'
-}
-
-# Probe without creating files. Release the lock before any interactive setup.
-check_idle() (
-  if [[ -e $state/lock ]]; then
-    exec 9<"$state/lock"
-    lock_drive
-  fi
-  if [[ -e $state/state.json ]]; then check_state; fi
-)
+source ./lib/installation.sh
 
 printf 'Checking dependencies…\n'
 for cmd in pacman vercmp omarchy omarchy-shell rclone notify-send systemctl systemd-run flock jq; do
@@ -59,22 +36,7 @@ manager=$(systemctl --user show --property=Version --value) || fail 'No systemd 
 [[ $(vercmp "$manager" 254) -ge 0 ]] || fail 'systemd 254 or later is required.'
 omarchy plugin validate "$PWD/$plugin"
 
-# A previous plugin ID may share both the timer and the private mapping database.
-for worker in "$HOME"/.config/omarchy/plugins/*/drive.py; do
-  if [[ -f $worker && $worker != "$target/drive.py" ]] && grep -Fq 'omarchy-drive.timer' "$worker"; then
-    fail "Another Drive installation exists at ${worker%/*}. Do not run two copies against the same mappings."
-  fi
-done
-if [[ -e $target || -L $target ]]; then
-  [[ ! -L $target && -f $target/manifest.json && -f $target/drive.py ]] || fail "Unexpected plugin directory: $target"
-  jq -e --arg id "$plugin" '.id == $id' "$target/manifest.json" >/dev/null || fail 'Installed plugin ID does not match.'
-  [[ ! -e $target/.git ]] || fail 'The installed plugin is Git-managed. Update it through its checkout instead.'
-fi
-for unit in omarchy-drive.service omarchy-drive.timer; do
-  if [[ -L $units/$unit ]] || { [[ -e $units/$unit ]] && ! cmp -s "$unit" "$units/$unit"; }; then
-    fail "Existing $units/$unit differs from this release. Review it before installing."
-  fi
-done
+check_installation
 
 remote_count() { rclone listremotes --json | jq -e 'length'; }
 remotes=$(remote_count)
@@ -101,6 +63,7 @@ fi
 exec 9>>"$state/lock"
 lock_drive
 check_state
+check_installation
 mkdir -p "${target%/*}" "$units"
 
 stage=$(mktemp -d "$HOME/.config/omarchy/.drive-install.XXXXXXXX")

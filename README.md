@@ -80,10 +80,18 @@ Use **Synced folders → select a mapping → Protections**. New mappings show t
 
 ## Development
 
-Run `python3 -B -m unittest -v` from the repository root. The transfer tests use temporary local rclone aliases. On Omarchy, run `./test_install.sh` as a normal user to exercise the installer with a disposable home directory and simulated desktop commands. Validate the plugin with `omarchy plugin validate "$PWD/community.omarchy-drive"`.
+Run `python3 -B -m unittest -v` from the repository root. The transfer tests use temporary local rclone aliases. On Omarchy, run `./test_install.sh` as a normal user to exercise installation, updates and removal with a disposable home directory and simulated desktop commands. Validate the plugin with `omarchy plugin validate "$PWD/community.omarchy-drive"`.
 
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 
 ## Uninstall
 
-Stop schedules with `systemctl --user disable --now omarchy-drive.timer` and wait for active transfers to finish. Run `omarchy plugin remove community.omarchy-drive`. Remove the `omarchy-drive.service` and `omarchy-drive.timer` files installed in `~/.config/systemd/user/` and run `systemctl --user daemon-reload`. These steps leave your files, version history, plugin state and rclone configuration intact.
+From the same checkout used to install Drive, run as your normal desktop user:
+
+```sh
+./uninstall.sh
+```
+
+The script asks for confirmation, disables the user timer, removes the widget through Omarchy, removes the matching systemd user units and reloads the user manager. Use `./uninstall.sh --check` to check without making changes or `./uninstall.sh --yes` to skip only the prompt. The script refuses to proceed if Drive is busy, state indicates an interrupted transfer, another installation shares the same state, or the installed units differ from this release.
+
+Your local and remote files, rclone configuration, mappings, logs and version history are **not deleted**. Omarchy may keep a backup of the plugin. After reinstalling, review the preserved mappings before resuming existing schedules with `systemctl --user enable --now omarchy-drive.timer`.

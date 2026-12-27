@@ -12,6 +12,7 @@ cat > bin/systemctl <<'SH'
 case "$*" in
   '--user show --property=Version --value') echo "${TEST_SYSTEMD:-254}" ;;
   '--user daemon-reload') touch "$HOME/reloaded" ;;
+  '--user disable --now omarchy-drive.timer') touch "$HOME/stopped" ;;
   *) exit 1 ;;
 esac
 SH
@@ -26,16 +27,19 @@ case "$*" in
     if [[ ${TEST_START_TRANSFER:-} == yes ]]; then flock -n 8 || exit 1; fi
     exec omarchy-plugin-validate "$3" ;;
   'plugin list') test -f "$HOME/registered" && echo 'community.omarchy-drive enabled' ;;
+  'plugin remove community.omarchy-drive --yes')
+    test -f "$HOME/stopped" || exit 1
+    mv "$HOME/.config/omarchy/plugins/community.omarchy-drive" "$HOME/removed-plugin" ;;
   'bar put community.omarchy-drive --section right') touch "$HOME/placed" ;;
   *) exit 1 ;;
 esac
 SH
 chmod +x bin/*
-installer="$repo/install.sh"
+script="$repo/install.sh"
 plugin="$HOME/.config/omarchy/plugins/community.omarchy-drive"
 state="$HOME/.local/state/omarchy-drive"
 units="$HOME/.config/systemd/user"
-run() { "$installer" "$@" </dev/null >output 2>&1; }
+run() { "$script" "$@" </dev/null >output 2>&1; }
 reject() { if run "$@"; then echo 'Unexpected success' >&2; exit 1; fi; }
 
 touch "$RCLONE_CONFIG"
@@ -90,3 +94,38 @@ reject
 grep -q 'Another Drive installation' output
 cmp expected "$state/state.json"
 echo 'Installer checks passed.'
+
+script="$repo/uninstall.sh"
+reject --yes
+grep -q 'Another Drive installation' output
+mv "${plugin%/*}/legacy.drive" "$sandbox/old-plugin"
+reject --yes
+grep -q 'differs from this release' output
+cp "$repo/omarchy-drive.service" "$units/"
+mkdir -p "$state/versions"
+touch "$state/versions/saved" "$units/unrelated.service"
+cp "$RCLONE_CONFIG" expected-config
+rm "$HOME/reloaded"
+run --check
+reject
+grep -q 'Confirmation required' output
+exec 8>>"$state/lock"
+flock -n 8
+reject --check
+reject --yes
+grep -q 'transfer is running' output
+exec 8>&-
+jq '.active = "interrupted"' expected > "$state/state.json"
+reject --yes
+grep -q 'interrupted transfer' output
+cp expected "$state/state.json"
+[[ -d $plugin && ! -e $HOME/stopped && ! -e $HOME/reloaded ]]
+run --yes
+[[ ! -e $plugin && -f $HOME/stopped && -f $HOME/reloaded ]]
+[[ ! -e $units/omarchy-drive.timer && ! -e $units/omarchy-drive.service ]]
+[[ -f $state/versions/saved && -f $units/unrelated.service ]]
+cmp expected "$state/state.json"
+cmp expected-config "$RCLONE_CONFIG"
+run --yes
+grep -q 'Nothing to remove' output
+echo 'Uninstaller checks passed.'
