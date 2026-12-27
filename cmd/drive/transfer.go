@@ -86,8 +86,11 @@ func preview(action string, args ...string) (string, error) {
 		if s.hasTransfer() {
 			return errors.New("Interrupted transfer. Review the affected folder before retrying.")
 		}
-		j, _, err := s.draft(action, args[0])
+		j, current, err := s.draft(action, args[0])
 		if err != nil {
+			return err
+		}
+		if err := s.checkNewSchedule(j, current); err != nil {
 			return err
 		}
 		if err := checkWritableConflict(j.Account); err != nil {

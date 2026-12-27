@@ -49,7 +49,8 @@ case "$*" in
     esac
     touch "$HOME/reloaded" ;;
   '--user is-enabled --quiet omarchy-drive.timer'|'--user is-active --quiet omarchy-drive.timer')
-    [[ ${TEST_TIMER:-} != broken ]] ;;
+    [[ ${TEST_TIMER:-} != broken && ! -e $HOME/stopped ]] ;;
+  '--user enable --now omarchy-drive.timer') touch "$HOME/started" ;;
   '--user disable --now omarchy-drive.timer') touch "$HOME/stopped" ;;
   *) exit 1 ;;
 esac
@@ -533,3 +534,16 @@ cmp expected-config "$RCLONE_CONFIG"
 run --yes
 grep -q 'Nothing to remove' output
 echo 'Uninstaller checks passed.'
+
+# Reinstall with a preserved, paused schedule and a disabled shared timer.
+script="$repo/install.sh"
+run
+check_preserved
+mkdir "$HOME/Another"
+draft=$(jq -c --arg local "$HOME/Another" --argjson identity "$(stat -c '[%d,%i]' "$HOME/Another")" '
+  {id:"0123456789abcdef0123456789abcdef", account:.account, local:$local, remote:"another",
+   identity:$identity, mode:"Backup", minutes:60, last:0, paused:false, ready:false}' expected)
+"$plugin/drive" rpc preview add "$draft" | jq -e '.error | contains("shared sync timer")' >/dev/null
+[[ ! -e $HOME/started && ! -e go-called ]]
+check_preserved
+echo 'Reinstall schedule checks passed.'
