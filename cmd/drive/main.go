@@ -22,6 +22,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Expected a Drive action")
 		os.Exit(2)
 	}
+	if args[0] == "serve-mount" {
+		if err := serveMount(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if args[0] == "rpc" {
 		value, err := request(args[1:])
 		if err != nil {
@@ -55,6 +62,8 @@ func request(args []string) (any, error) {
 	}
 	action, args := args[0], args[1:]
 	switch action {
+	case "mounts", "mount", "open-mount", "unmount":
+		return mountRequest(action, args)
 	case "state":
 		return readState()
 	case "stop":

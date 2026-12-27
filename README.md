@@ -4,9 +4,9 @@
 [![Latest release](https://img.shields.io/github/v/release/wayneoco/omarchy-drive)](https://github.com/wayneoco/omarchy-drive/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Browse cloud files, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses QML and Quickshell for the dashboard and dialogs, a Go worker for sync management, and rclone for file transfers. It is not an official Omarchy or rclone project.
+Browse cloud files, mount accounts read-only, transfer folders and schedule backups or two-way sync from the Omarchy bar. This community plugin uses QML and Quickshell for the dashboard and dialogs, a Go worker for sync management, and rclone for file transfers. It is not an official Omarchy or rclone project.
 
-<img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing the preferences gear, storage usage, transfer controls and folder sync schedules">
+<img src="dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing Mounts, the preferences gear, storage usage, transfer controls and folder sync schedules">
 
 ## Requirements
 
@@ -56,7 +56,7 @@ Click the Drive icon to open the dashboard. Start with a disposable folder and r
 
 **Transfer safety:** Both `./install.sh` and `./install.sh --check` exit without interrupting a busy Drive worker. Wait for it to finish, then retry. The installer checks again before replacing files and holds the worker lock through deployment. It also refuses state marked as interrupted. The lock covers this plugin’s jobs, not unrelated rclone processes.
 
-**Updates:** Run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
+**Updates:** Unmount all Drive accounts first, then run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
 
 **Downgrading:** Drive 0.9 reads older mappings and activity. After a transfer writes new mapping fields, 0.8 cannot read that state. Similarly, a stopped mapping in 0.11 can contain a `cancelled` reason older workers do not recognize. A plugin backup alone is not a rollback. Do not delete state or restore stale bisync listings to work around this; use a compatible worker.
 
@@ -67,6 +67,22 @@ Click **Switch** under the dashboard title to choose a configured remote. The wi
 - Browsing, manual transfers, new mappings and **Sync now** use the selected remote. Switching does not move files or reassign mappings. Scheduled jobs continue on their own remotes. Activity and bar warnings cover all remotes.
 - Each mapping saves the remote name and backend type, not credentials. Missing or changed backends pause affected jobs. Never repoint an existing name to a different account of the same type: rclone’s remote list does not identify that change. Use a new name and a fresh mapping. Do not map aliases of the same storage to overlapping folders. Local folders must not overlap even across accounts.
 - Backend support for quota, moves, writable directories and bisync varies. Unavailable quota does not prevent browsing. Try a disposable folder and check the preview before relying on a new backend. Make sure rclone sees the same configuration from your desktop and systemd user environment.
+
+## Mount an account read-only
+
+**Mounts** lets you browse a whole remote in your file manager without syncing it first. This optional feature needs Linux FUSE (`fuse3`, `fusermount3`, access to `/dev/fuse`), rclone with mount support and a running systemd user session. Other Drive features do not require FUSE.
+
+1. Open **Drive → Mounts**. Find the configured remote, choose **Mount**, check the path and confirm. The dashboard’s selected account does not change.
+2. Choose **Open** or browse `~/Cloud/<remote name>/` in your file manager. Files are read-only. Opening files or generating thumbnails can download data. A mount is not a backup or an offline copy. Use synchronized folders for offline editing.
+3. Close files and terminals using the mount, then choose **Unmount** and confirm. Drive leaves the empty folder in place. A busy filesystem is not forcibly detached. **Refresh** checks the mount table, not network connectivity.
+
+[Preview the Mounts dialog](mounts.png)
+
+Each mount runs in its own transient systemd user service. It is not enabled at login. It can outlive the dashboard or a desktop logout if your user manager keeps running. Drive does not enable a disk VFS cache or share access with other users. Bandwidth preferences apply at mount time; remount to pick up changes. Existing sync jobs keep their own schedules and can change what you see through the read-only view.
+
+- Use a file-based rclone configuration accessible to your user service without interactive prompts. Environment-based backend overrides are not supported. Unmount before changing a remote’s configuration or name. Never point the remote back at the mount folder.
+- Use an empty, non-symlink directory owned by you. Drive rejects group- or world-writable mount directories and mount locations overlapping a synced folder. Keep mapped folders, one-time transfers and restore destinations outside Drive mounts. Do not rename or move the mount folder while mounted.
+- If a mount fails, check FUSE access and the service journal shown in the error. If you remove a remote from rclone, use **Refresh** to find its existing mount and unmount it. Mount and unmount when transfers are idle. Unmount all Drive accounts before updating or uninstalling the plugin.
 
 ## Dashboard
 
@@ -157,6 +173,7 @@ ruby tests/release.rb
 ```
 
 - **Worker:** install rclone so the integration tests run rather than skip. They use temporary local aliases, not cloud accounts. The Go race detector needs a supported platform and C compiler.
+- **Mounts:** `./test_mount.sh --local-alias` is an optional real FUSE test for a desktop with systemd user services, not a CI requirement. It uses a temporary home, configuration and local source. It verifies read-only access, busy and stale unmount rejection, the uninstall guard and recovery after a renamed parent. Run it without other Drive operations in progress.
 - **Installer:** both modes build the real Go worker in a disposable home and simulate desktop changes. The portable mode substitutes Arch package tools and a minimal manifest check. On Omarchy, also run `./test_install.sh` without `--portable` to use the installed package tools and real plugin validator. Both modes check that upgrades and removal preserve mappings, history and bisync listings.
 - **Dialogs:** `test_ui.sh` uses Qt 6 Quick Test offscreen. Set `QMLTESTRUNNER` to the absolute path of the Qt 6 runner if it is not `/usr/lib/qt6/bin/qmltestrunner`. The tests load the plugin’s QML pages with stand-ins for shell controls and worker responses. They check navigation, review and confirmation behaviour, not exact theme appearance. For visual checks on Omarchy, use `omarchy agent look plugin "$PWD/community.omarchy-drive"` and inspect the dialogs in the shell.
 

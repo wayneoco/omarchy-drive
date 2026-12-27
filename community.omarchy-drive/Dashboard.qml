@@ -189,7 +189,8 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Style.space(9)
     Action { action: "upload"; glyph: "󰕒"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-    Action { action: "download"; glyph: "󰇚"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+    Action { action: "download"; glyph: "󰇚"; Layout.fillWidth: true; Layout.preferredWidth: 1.35 }
+    Action { action: "mounts"; glyph: "󰅧"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
   }
   ColumnLayout {
     id: transfer

@@ -59,6 +59,9 @@ func restoreTarget(s *workerState, entry versionEntry, dir string) (string, erro
 		name = "recovered-" + name
 	}
 	target := filepath.Join(dir, name)
+	if err := checkMountOverlap(target); err != nil {
+		return "", err
+	}
 	protected := []string{s.dir, filepath.Join(home, ".config"), os.Getenv("XDG_CONFIG_HOME"), os.Getenv("RCLONE_CONFIG")}
 	for _, j := range s.Jobs {
 		protected = append(protected, j.Local)

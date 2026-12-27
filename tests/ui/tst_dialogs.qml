@@ -21,12 +21,14 @@ Item {
     property bool previewFails
     property var history
     property var activeRun
+    property bool mounted
     SignalSpy { id: closed; signalName: "dismissed" }
 
     function init() {
       previewFails = false
       history = []
       activeRun = null
+      mounted = false
       job = {id: "sample", account: remote, mode: "Backup", minutes: 15, local: "/local",
              remote: "Notes", ready: true, versions: true, exclude: ["*.tmp"], paused: false}
       Backend.calls = []
@@ -40,6 +42,12 @@ Item {
         case "about": return {version: "0.9.0", author: "Example", rclone: "rclone v1.76.0"}
         case "check-update": return {available: true, version: "v0.10.0"}
         case "accounts": return [remote]
+        case "mounts": return [{name: remote.name, type: remote.type, path: "/home/demo/Cloud/fixture", status: mounted ? "mounted" : "available", token: mounted ? "session" : "", problem: ""}]
+        case "mount": mounted = true; return null
+        case "unmount":
+          if (previewFails) return {error: "Close open files"}
+          mounted = false
+          return null
         case "versions": return {bytes: 42, entries: [{path: "20251215T101112Z-1234abcd/sub/report.txt", size: 42, modified: "2024-01-01T00:00:00Z"}]}
         case "preview-restore": case "preview-cleanup": return previewFails ? {error: "Version changed"} : {text: "review report.txt", fingerprint: "reviewed"}
         case "restore": case "cleanup": return "Finished"
@@ -90,6 +98,41 @@ Item {
     }
 
     function actions() { return Backend.calls.map(args => args[0]).join(",") }
+
+    function test_mounts_data() {
+      return [{tag: "compact", width: 370, height: 430}, {tag: "desktop", width: 650, height: 556}]
+    }
+
+    function test_mounts(data) {
+      open("mounts", null)
+      app.width = data.width
+      app.height = data.height
+      const page = stack.currentItem
+      compare(actions(), "mounts")
+      press("Mount")
+      compare(stack.currentItem.heading, "Mount read-only?")
+      verify(!stack.currentItem.canSubmit)
+      verify(stack.currentItem.text.includes("/Cloud/fixture"))
+      press("Back")
+      compare(actions(), "mounts")
+      press("Mount")
+      press("Mount")
+      compare(actions(), "mounts,mount,mounts")
+      compare(JSON.parse(Backend.calls[1][1]), remote)
+      compare(page.accounts[0].status, "mounted")
+      press("Refresh")
+      press("Unmount")
+      compare(stack.currentItem.heading, "Unmount account?")
+      previewFails = true
+      press("Unmount")
+      compare(app.problem, "Close open files")
+      verify(mounted)
+      previewFails = false
+      press("Unmount")
+      compare(Backend.calls[5].join(","), "unmount,/home/demo/Cloud/fixture,session")
+      compare(page.accounts[0].status, "available")
+      compare(actions(), "mounts,mount,mounts,mounts,unmount,unmount,mounts")
+    }
 
     function test_stopConfirmation() {
       activeRun = {mode: "Backup", log: job.id}

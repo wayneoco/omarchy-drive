@@ -123,6 +123,9 @@ func (s *workerState) checkFolders(j *mapping, adding bool) error {
 	if err != nil {
 		return err
 	}
+	if err := checkMountOverlap(local); err != nil {
+		return err
+	}
 	if !adding && local != j.Local {
 		return errors.New("Folder changed")
 	}
