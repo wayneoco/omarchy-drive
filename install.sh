@@ -90,7 +90,7 @@ flock -u 9
 
 omarchy-shell shell reloadPlugins
 # Registration can lag behind reloadPlugins on a fresh install.
-for attempt in {1..10}; do
+for _ in {1..10}; do
   if omarchy plugin list | awk -v id="$plugin" '$1 == id { found=1 } END { exit !found }'; then
     omarchy bar put "$plugin" --section right
     echo 'Drive installed. Click the Drive icon on the bar to get started.'
