@@ -230,7 +230,7 @@ func mountRequest(action string, args []string) (any, error) {
 		return nil, err
 	}
 	err = withWorkerLock(func(s *workerState) error {
-		if s.Active != "" {
+		if s.hasTransfer() {
 			return errors.New("Resolve the interrupted transfer first.")
 		}
 		records, err := mountedFilesystems()
@@ -405,7 +405,7 @@ func serveMount(args []string) error {
 		return err
 	}
 	entry := mountTarget(s, a, cloud, records)
-	if s.Active != "" || entry.Status != "available" {
+	if s.hasTransfer() || entry.Status != "available" {
 		return errors.New("Mount location unavailable or transfer interrupted.")
 	}
 	bin, err := exec.LookPath("rclone")

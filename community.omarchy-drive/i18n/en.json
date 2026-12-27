@@ -31,6 +31,8 @@
   "busy": "Transferring · %1",
   "moreFiles": "+%1 more",
   "stop": "Stop…",
+  "interrupted": "Transfer interrupted",
+  "reviewInterrupted": "Review…",
   "pauseAfter": "Pause after sync…",
   "finishing": "Finishing before pause · %1",
   "stopping": "Stopping… · %1",

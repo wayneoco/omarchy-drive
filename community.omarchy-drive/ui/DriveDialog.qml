@@ -162,6 +162,21 @@ Scope {
         const job = state.jobs.find(j => j.id === id)
         if (job) push(detailsPage, {job})
         else problem = "Mapping no longer exists. Reopen Drive."
+      } else if (action === "interruption") {
+        const token = shell.request.jobId
+        call(["interruption"], current => {
+          if (!token || token !== current) {
+            problem = "Transfer changed. Reopen Drive to check its status."
+            return
+          }
+          const label = state.active || "Unfinished transfer"
+          const detail = state.active_id === "manual"
+            ? "Check the destination before downloading or uploading again. Existing files will be skipped."
+            : "Drive will pause the affected mapping. Compare both folders before retrying."
+          confirm("Transfer interrupted", label + "\n\n" + detail, "Mark interrupted",
+            () => finish(["resolve-interruption", token]),
+            "Confirm only if the transfer has stopped. Nothing will be retried or undone.")
+        })
       } else if (action === "stop") {
         const run = shell.request.jobId
         if (!run || !state.active || state.active_run?.log !== run) {

@@ -13,7 +13,8 @@ lock_drive() {
 }
 
 check_state() {
-  jq -e '(.jobs | type == "array") and (.active | not)' "$state/state.json" >/dev/null ||
+  jq -e '(.jobs | type == "array") and (.active == null or .active == "") and
+    (.active_id == null or .active_id == "") and .active_run == null' "$state/state.json" >/dev/null ||
     fail 'Drive state is invalid or reports an interrupted transfer. Review it before continuing.'
 }
 

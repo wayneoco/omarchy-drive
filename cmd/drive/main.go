@@ -70,6 +70,15 @@ func request(args []string) (any, error) {
 		}
 	case "state":
 		return readState()
+	case "interruption":
+		if len(args) == 0 {
+			return interruption("")
+		}
+	case "resolve-interruption":
+		if len(args) == 1 && args[0] != "" {
+			_, err := interruption(args[0])
+			return nil, err
+		}
 	case "stop":
 		if len(args) == 1 {
 			return nil, requestStop(args[0])
@@ -212,7 +221,10 @@ func remoteQuery(action string, args []string) (any, error) {
 		if len(args) != 2 || !validRemotePath(args[1]) {
 			return nil, errors.New("Invalid folder name")
 		}
-		return nil, withDriveLock(func() error {
+		return nil, withWorkerLock(func(s *workerState) error {
+			if s.hasTransfer() {
+				return errors.New("Resolve the interrupted transfer before creating a folder.")
+			}
 			if err := checkWritableConflict(account); err != nil {
 				return err
 			}

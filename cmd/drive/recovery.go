@@ -51,7 +51,7 @@ func versionRequest(action string, args []string) (any, error) {
 	id, side := args[0], args[1]
 	var result any
 	err := withWorkerLock(func(s *workerState) error {
-		if s.Active != "" {
+		if s.hasTransfer() {
 			return errors.New("Resolve the interrupted transfer before opening Versions.")
 		}
 		j := s.find(id)

@@ -302,6 +302,13 @@ grep -q 'interrupted transfer' output
 reject
 grep -q 'interrupted transfer' output
 jq -e '.active == "interrupted"' "$state/state.json" >/dev/null
+for marker in '.active_id="docs"' '.active_run={mode:"Backup"}'; do
+  jq "$marker" expected > "$state/state.json"
+  reject --check
+  grep -q 'interrupted transfer' output
+  if "$repo/uninstall.sh" --check >output 2>&1; then exit 1; fi
+  grep -q 'interrupted transfer' output
+done
 cp expected "$state/state.json"
 grep -aFq 'older release' "$plugin/drive"
 if compgen -G "$state/before-update.*" >/dev/null; then exit 1; fi
