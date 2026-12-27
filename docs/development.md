@@ -29,6 +29,7 @@ rm "$coverage"
 ./tests/ui.sh
 shellcheck -x install.sh uninstall.sh tests/*.sh lib/*.sh
 ruby tests/release.rb
+ruby tests/compat-report-test.rb
 ruby tests/docs.rb
 ./tests/archive.sh  # Checks the committed HEAD, not uncommitted files
 ```
@@ -50,6 +51,22 @@ Pull requests, release tags and weekly scheduled runs exercise two Linux configu
 The stable job runs Staticcheck (except `ST1005`, because Drive displays complete error sentences) and `govulncheck` for vulnerabilities reachable from the worker. Tool versions are pinned in `ci.yml`. The weekly job also fuzzes remote paths and mapping persistence for 30 seconds each. To reproduce a fuzz run, use `go test ./cmd/drive -run='^$' -fuzz='^FuzzRemotePath$' -fuzztime=30s` or substitute `FuzzMappingRoundTrip`.
 
 CodeQL analyzes Go and GitHub Actions separately on pull requests, pushes to `main` and a weekly schedule. Dependabot checks Go modules and action references weekly. Review each proposed update against the supported Go version; none of these checks automatically merges a change.
+
+### Daily dependency compatibility
+
+[Dependency Compatibility](https://github.com/wayneoco/omarchy-drive/actions/workflows/compatibility.yml) runs daily at 07:37 UTC, or via **Run workflow** on GitHub. Changes to the monitor itself also run the probes on PRs. These checks are separate from required CI. The README badge tracks the workflow on `main`, including setup failures.
+
+| Probe | What it tests |
+| --- | --- |
+| Latest stable rclone | Verify the Linux release archive against GitHub’s SHA-256 asset digest. Run the race-enabled worker suite with the committed Go dependencies and local aliases. |
+| Latest Go modules | Run `go get -u -t ./...` in an extracted copy, not the checkout. Test with stable Go and a pinned rclone. A changed Go minimum produces a warning: passing on stable does not mean the upgrade supports Go 1.23. |
+| Rolling Arch Linux | Install current Arch packages in a disposable container. As an unprivileged user, build and test the worker, run offscreen Qt dialog tests, check `qs --version` and verify systemd units. This does not exercise a live Omarchy shell, FUSE or a running timer. |
+
+Only default-branch scheduled or manual runs can report issues. A separate job with issue-writing permission opens or updates one bot report per failing probe, links the run and posts a recovery comment before closing on success. A recurrence reopens the same report. Closing as **not planned** suppresses further updates for that probe. Setup failures and cancellations do not create or resolve reports. No test logs or private files are copied to issues.
+
+Compare a failed probe with pinned CI and reproduce with disposable data before changing dependencies. Investigate unresolved data-integrity failures before releasing. The monitor never commits dependency updates or publishes a release.
+
+### Publishing a release
 
 Set `community.omarchy-drive/manifest.json` to the numeric `major.minor.patch` version before merging. The release job rejects a mismatched tag. For example, `v0.8.0-rc.1` and `v0.8.0+build.2` both require `0.8.0` in the manifest. To publish the release, check out the merged commit and push a new [SemVer](https://semver.org/) tag, for example:
 

@@ -1,0 +1,161 @@
+name: Dependency Compatibility
+
+on:
+  schedule:
+    - cron: '37 7 * * *'
+  workflow_dispatch:
+  # Exercise the monitor itself before merging, never publish reports from PRs.
+  pull_request:
+    paths:
+      - .github/workflows/compatibility.yml
+      - tests/compat-*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-compatibility-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rclone:
+    name: Latest stable rclone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.fetch.outputs.version }}
+      check: ${{ steps.check.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - id: fetch
+        name: Verify latest rclone against the GitHub release asset digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tests/compat-rclone.sh latest
+      - name: Fetch pinned Go dependencies
+        run: go mod download && go mod verify
+      - id: check
+        name: Test the worker with local aliases
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+        run: |
+          rclone version
+          go test -mod=readonly -race -count=1 ./...
+
+  modules:
+    name: Latest Go modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.upgrade.outputs.version }}
+      check: ${{ steps.check.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Verify baseline rclone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tests/compat-rclone.sh baseline
+      - id: upgrade
+        name: Upgrade modules only in an extracted copy
+        env:
+          GOWORK: 'off'
+        run: |
+          mkdir "$RUNNER_TEMP/candidate"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
+          cd "$RUNNER_TEMP/candidate"
+          before=$(go list -m -f '{{.GoVersion}}')
+          go get -u -t ./...
+          go mod verify
+          go list -m all
+          after=$(go list -m -f '{{.GoVersion}}')
+          if [[ $before != "$after" ]]; then
+            echo "::warning::Candidate changes the Go requirement from $before to $after. Check minimum Go CI before upgrading."
+          fi
+          echo "version=$(go env GOVERSION), requires Go $after, x/text $(go list -m -f '{{.Version}}' golang.org/x/text)" >> "$GITHUB_OUTPUT"
+      - id: check
+        name: Test upgraded modules with stable Go
+        working-directory: ${{ runner.temp }}/candidate
+        env:
+          GOPROXY: 'off'
+          GOWORK: 'off'
+          GOTOOLCHAIN: local
+        run: |
+          rclone version
+          go test -mod=readonly -race -count=1 ./...
+
+  arch:
+    name: Rolling Arch Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: archlinux:base
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      check: ${{ steps.check.outcome }}
+    steps:
+      - name: Install current Arch packages in the disposable container
+        run: |
+          pacman -Syu --noconfirm --needed git go gcc rclone qt6-declarative quickshell systemd ttf-dejavu
+          useradd --create-home tester
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: prepare
+        name: Prepare unprivileged test home
+        run: |
+          versions=$(pacman -Q go rclone qt6-declarative quickshell systemd | paste -sd ';')
+          echo "$versions"
+          echo "version=$versions" >> "$GITHUB_OUTPUT"
+          cp -R cmd community.omarchy-drive go.mod go.sum systemd tests /home/tester/
+          chown -R tester:tester /home/tester
+          runuser -u tester -- bash -c 'cd "$HOME" && go mod download && go mod verify'
+      - id: check
+        name: Test worker, Qt dialogs and systemd units without a live desktop
+        run: |
+          runuser -u tester -- env -i HOME=/home/tester PATH=/usr/bin LANG=C.UTF-8 GOPROXY=off GOTOOLCHAIN=local bash -euc '
+            cd "$HOME"
+            export XDG_RUNTIME_DIR="$HOME/runtime" QT_QPA_PLATFORM=offscreen
+            mkdir -m 700 "$XDG_RUNTIME_DIR"
+            rclone version
+            qs --version
+            plugin="$HOME/.config/omarchy/plugins/community.omarchy-drive"
+            mkdir -p "$plugin"
+            go build -mod=readonly -o "$plugin/drive" ./cmd/drive
+            go test -mod=readonly -race -count=1 ./...
+            ./tests/ui.sh
+            systemd-analyze --user --man=no verify systemd/omarchy-drive.service systemd/omarchy-drive.timer
+          '
+
+  report:
+    name: Report compatibility results
+    needs: [rclone, modules, arch]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Update bot-owned issues for confirmed test results only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: ruby tests/compat-report.rb

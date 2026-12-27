@@ -1,6 +1,7 @@
 # Omarchy Drive
 
 [![CI](https://github.com/wayneoco/omarchy-drive/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/wayneoco/omarchy-drive/actions/workflows/ci.yml)
+[![Dependency compatibility](https://github.com/wayneoco/omarchy-drive/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/wayneoco/omarchy-drive/actions/workflows/compatibility.yml)
 [![Latest release](docs/images/latest-release.svg)](https://github.com/wayneoco/omarchy-drive/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
