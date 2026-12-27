@@ -55,7 +55,9 @@ jobs:
 
       - name: Test tag validation and release commands offline
         if: matrix.go == 'stable'
-        run: ruby tests/release.rb
+        run: |
+          ruby tests/release.rb
+          ruby tests/compat-report-test.rb
 
       - name: Install verified rclone for local integration tests
         env:

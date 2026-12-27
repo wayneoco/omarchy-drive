@@ -39,6 +39,7 @@ lint:
 
 check: lint test test-ui test-install
 	ruby tests/release.rb
+	ruby tests/compat-report-test.rb
 
 release-check: check
 	./tests/archive.sh
