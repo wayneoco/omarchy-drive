@@ -40,6 +40,45 @@ UMask=0077
 UNIT
 }
 
+# A detached mount can still own unuploaded edits. Preflight must work even
+# without a worker (source --check, legacy installs or a missing plugin).
+# Inspect only private session markers; never run an installed binary, walk
+# the cached user files, or infer a clean shutdown from an absent mount.
+private_cache_dir() {
+  [[ -d $1 && ! -L $1 && -O $1 && -r $1 && -x $1 && $(stat -c %a -- "$1" 2>/dev/null) =~ ^[0-7]*00$ ]]
+}
+
+check_write_sessions() (
+  local root="$state/write-cache" dir marker key
+  local problem='Cannot verify writable sessions. Preserve the cache and check Mounts before updating or removing Drive.'
+  [[ -e $root || -L $root ]] || return 0
+  private_cache_dir "$root" || fail "$problem"
+  unset GLOBIGNORE
+  shopt -s nullglob dotglob
+  for dir in "$root"/*; do
+    private_cache_dir "$dir" || fail "$problem"
+    marker="$dir/session.json"
+    [[ -f $marker && ! -L $marker && -O $marker && -r $marker ]] || fail "$problem"
+    # Only an explicit empty token in a complete, matching marker is clean.
+    # Keep these fields aligned with readSession in cmd/drive/writecache.go.
+    key=$(jq -eRsj '
+      def limit: type == "number" and . >= 1 and . <= 1024 and floor == .;
+      def printable: type == "string" and length > 0 and (test("[^\\p{L}\\p{M}\\p{N}\\p{P}\\p{S} ]") | not);
+      # Go integer fields reject decimals and exponents even when jq rounds them.
+      select(([scan("\"(?:cacheMax|reserve)\"\\s*:\\s*[0-9]+\\s*[,}]")] | length) == 2) |
+      fromjson |
+      select(keys == ["binding","cacheMax","config","name","reserve","token","type"]) |
+      select((.name | printable and utf8bytelength <= 255 and (test("^[. -]| $|[:,/\\\\]") | not)) and
+             (.type | printable) and (.config | startswith("/")) and
+             (.binding | test("^[a-f0-9]{64}\\z")) and (.cacheMax | limit) and (.reserve | limit) and
+             (.token | type == "string")) | .name' "$marker" 2>/dev/null | sha256sum) || fail "$problem"
+    [[ ${dir##*/} == "${key%% *}" ]] || fail "$problem"
+    # Stream the field so a second token cannot hide a pending one.
+    jq --stream -es '[.[] | select(.[0] == ["token"] and length == 2) | .[1]] == [""]' "$marker" >/dev/null 2>&1 ||
+      fail 'Writable recovery pending. Preserve the cache and use Mounts → Recover before updating or removing Drive.'
+  done
+)
+
 check_installation() {
   local worker unit
   # Called again under the worker lock immediately before replacing files.
@@ -49,6 +88,7 @@ check_installation() {
   else
     [[ $? == 1 ]] || fail 'Cannot verify mounted filesystems.'
   fi
+  check_write_sessions
   # A previous plugin ID may share the timer and private mapping database.
   for worker in "$HOME"/.config/omarchy/plugins/*/{drive,drive.py}; do
     if [[ -f $worker && ${worker%/*} != "$target" ]] && LC_ALL=C grep -aFq 'omarchy-drive.timer' "$worker"; then

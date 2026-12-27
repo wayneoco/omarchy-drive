@@ -67,6 +67,12 @@ rpc unmount "$path" "$token" | jq -e '.error | contains("pending")'
 fusermount3 -u -- "$path"
 [[ ! -e $sandbox/source/edit.txt ]]
 rpc mounts | jq -e '.[0].recovery'
+# Exercise the actual disk marker, not just an active kernel mount. No
+# deployment or removal commands are allowed in this real FUSE fixture.
+for script in ./install.sh ./uninstall.sh; do
+  if "$script" --check > "$sandbox/check" 2>&1; then exit 1; fi
+  grep -q 'Writable recovery pending' "$sandbox/check"
+done
 rpc mount-write "$account" '' 4 1 | jq -e '.error'
 rpc recover-mount "$account" stale 4 1 | jq -e '.error'
 config="$XDG_CONFIG_HOME/rclone/rclone.conf"
@@ -85,5 +91,6 @@ done
 cmp "$sandbox/source/edit.txt" <(printf 'pending edit\n')
 rpc unmount "$path" "$new" | jq -e '. == null'
 rpc mounts | jq -e '.[0] | .status == "available" and .recovery == false and .cacheMax == 4'
+./uninstall.sh --check > "$sandbox/check" 2>&1
 rm "$sandbox/retain"
 echo 'Writable FUSE mount and cached edit recovery checks passed.'

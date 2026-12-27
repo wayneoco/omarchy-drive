@@ -10,7 +10,7 @@ From a trusted checkout or extracted release on your Omarchy desktop, run:
 ./install.sh --doctor
 ```
 
-Unlike `--check`, this is a local health report, not an installation preflight. It checks prerequisites without reading your rclone configuration or contacting cloud accounts. With Drive installed, it also compares the plugin assets and user units with this checkout and asks the installed worker to inspect saved state, preferences, mount records and writable session markers. Scheduled folders require an active, enabled timer. The report uses fixed messages rather than printing raw errors, paths, folder names, accounts or tokens. Review it before sharing.
+Unlike `--check`, this is a local health report, not an installation preflight. It checks prerequisites without reading your rclone configuration or contacting cloud accounts. With Drive installed, it checks whether Omarchy lists the widget and has it enabled on the bar. It also compares the plugin assets and user units with this checkout and asks the installed worker to inspect saved state, preferences, mount records and writable session markers. Scheduled folders require an active, enabled timer. The report uses fixed messages rather than printing raw errors, paths, folder names, accounts or tokens. Review it before sharing.
 
 - **FAIL** (exit 1): investigate before proceeding. For interrupted transfers, review Activity. For a detached writable session, preserve the cache and follow [writable recovery](mounting.md#cache-and-interrupted-writes).
 - **WARN** (exit 0 if there are no failures): for example, Drive is busy, optional FUSE support is missing or the installed assets differ from this checkout. If busy, run again when idle. Before the first install, only prerequisites are checked.
@@ -20,6 +20,8 @@ The command does not build, repair, start a transfer, mount anything or change y
 ## Installation fails or the widget is missing
 
 Run `./install.sh --check` from the extracted release as your normal desktop user. Check the [required packages](installation.md#requirements), then run `rclone listremotes` locally to confirm that rclone can see your accounts. Do not post that output publicly.
+
+`--doctor` reports an intentionally disabled widget as a warning. To put it back, run `omarchy bar put community.omarchy-drive --section right`. A missing registration or an unavailable shell registry is a failure. Run `omarchy plugin list` from your desktop session. Registration confirms placement, not that every dialog renders correctly.
 
 If an update failed, check the [rollback and recovery instructions](installation.md#if-installation-fails) before retrying. If installation completed but the shell did not register Drive, restart the shell with `omarchy restart shell`. If Drive is still missing, run `omarchy bar put community.omarchy-drive --section right`. Do not install a second copy under another plugin ID.
 

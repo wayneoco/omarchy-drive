@@ -65,6 +65,27 @@ doctor_dependencies() {
   fi
 }
 
+doctor_registration() {
+  local status
+  # For bar widgets, enabled means placed on the bar. The active flag is
+  # reserved for a replacement bar and is false even on healthy widgets.
+  if ! status=$(timeout 5 omarchy plugin list --json | jq -er --arg id "$plugin" '
+    select(type == "array") | map(select(.id == $id)) |
+    if length == 0 then "missing"
+    elif length != 1 or (.[0].kinds | index("bar-widget")) == null then "unknown"
+    elif .[0].enabled == true then "enabled"
+    elif .[0].enabled == false then "disabled"
+    else "unknown" end'); then
+    status=unknown
+  fi
+  case $status in
+    enabled) doctor_line OK 'Drive is registered and enabled on the bar.' ;;
+    disabled) doctor_line WARN 'Drive is disabled. To show it, run omarchy bar put community.omarchy-drive --section right.' ;;
+    missing) doctor_line FAIL 'Drive is not registered. Run omarchy restart shell, then check again.' ;;
+    *) doctor_line FAIL 'Cannot check plugin registration. Run from your Omarchy desktop and check omarchy plugin list.' ;;
+  esac
+}
+
 doctor_worker() {
   local report state_status scheduled failed preferences mounts
   if ! report=$(timeout 8 "$target/drive" rpc doctor | jq -er '
@@ -113,6 +134,7 @@ doctor() {
   if [[ ! -e $target && ! -L $target ]]; then
     doctor_line WARN 'Plugin not installed. Only prerequisites were checked.'
   else
+    doctor_registration
     for unit in omarchy-drive.service omarchy-drive.timer; do
       if [[ -f $units/$unit && ! -L $units/$unit ]] && cmp -s "systemd/$unit" "$units/$unit"; then
         doctor_line OK "$unit matches this checkout."
