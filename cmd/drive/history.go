@@ -16,6 +16,8 @@ import (
 type activeRun struct {
 	Log  string `json:"log"`
 	Mode string `json:"mode"`
+
+	progressLost bool // In-memory only: notify even when successful runs are muted.
 }
 
 type runMetadata struct {
@@ -187,7 +189,7 @@ func (s *workerState) finish(j *mapping, run *activeRun, started time.Time, reas
 	if err := s.saveHistory(entry); err != nil {
 		return err
 	}
-	if failed || s.prefs.Notifications == "all" || (s.prefs.Notifications == "manual" && !s.scheduledRun) {
+	if failed || run.progressLost || s.prefs.Notifications == "all" || (s.prefs.Notifications == "manual" && !s.scheduledRun) {
 		notify(message)
 	}
 	return nil
