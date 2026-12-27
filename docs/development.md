@@ -27,6 +27,8 @@ rm "$coverage"
 ./tests/ui.sh
 shellcheck -x install.sh uninstall.sh tests/*.sh lib/*.sh
 ruby tests/release.rb
+ruby tests/docs.rb
+./tests/archive.sh  # Checks the committed HEAD, not uncommitted files
 ```
 
 - **Worker:** install rclone so the integration tests run rather than skip. They use temporary local aliases, not cloud accounts. The Go race detector needs a supported platform and C compiler.
@@ -34,15 +36,20 @@ ruby tests/release.rb
 - **Installer:** both modes build the real Go worker in a disposable home and simulate desktop changes. The portable mode substitutes Arch package tools and a minimal manifest check. On Omarchy, also run `./tests/install.sh` without `--portable` to use the installed package tools and real plugin validator. Both modes check that upgrades and removal preserve mappings, history and bisync listings.
 - **Dialogs:** `tests/ui.sh` uses Qt 6 Quick Test offscreen. Set `QMLTESTRUNNER` to the absolute path of the Qt 6 runner if it is not `/usr/lib/qt6/bin/qmltestrunner`. The tests load the plugin’s QML pages with stand-ins for shell controls and worker responses. They check navigation, review and confirmation behaviour, not exact theme appearance. For visual checks on Omarchy, use `omarchy agent look plugin "$PWD/community.omarchy-drive"` and inspect the dialogs in the shell.
 
-- **Release policy:** the Ruby test uses only the standard library and runs the actual Bash steps from `release.yml` with a fake `gh` command. It checks stable, prerelease, malformed and moved tags without creating a tag or contacting GitHub. Ruby and ShellCheck are development tools, not plugin dependencies.
+- **Release policy:** `tests/release.rb` runs the Bash steps from `release.yml` with real `jq` and a fake `gh`. It exercises stable, prerelease, malformed and moved tags and verifies that missing or mismatched manifest versions fail without contacting GitHub.
+- **Source archives:** `tests/archive.sh` extracts `git archive HEAD` into a temporary directory, checks executable bits and local documentation links, then runs the portable install, upgrade and removal tests there. This catches files that were present locally but missing from the release. It requires Git, tar, Ruby and the portable test dependencies. Links to external sites are not fetched.
 
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 
 ## CI and releases
 
-Opening, reopening or updating a pull request runs CI on the latest patch of **Go 1.23** and on **stable Go**. Both jobs build and vet the worker, run Go tests with race detection and exercise the portable installer suite. The stable job also checks formatting, shell syntax, ShellCheck, plugin metadata, release rules and offscreen dialogs. Its GitHub Actions summary shows overall and per-function Go statement coverage. Coverage is informational, not a release threshold.
+Pull requests, release tags and weekly scheduled runs exercise two Linux configurations: **Go 1.23 with rclone 1.76.0** and **stable Go with rclone 1.76.1**. Both jobs verify the rclone archive checksum, build and vet the worker, run race-enabled tests and verify the source archive. The stable job also checks formatting, shell syntax, ShellCheck, plugin metadata, release rules and offscreen dialogs. Coverage is informational, not a release threshold.
 
-Include the intended version in `community.omarchy-drive/manifest.json` before merging. To publish the release, check out the merged commit and push a new [SemVer](https://semver.org/) tag, for example:
+The stable job runs Staticcheck (except `ST1005`, because Drive displays complete error sentences) and `govulncheck` for vulnerabilities reachable from the worker. Tool versions are pinned in `ci.yml`. The weekly job also fuzzes remote paths and mapping persistence for 30 seconds each. To reproduce a fuzz run, use `go test ./cmd/drive -run='^$' -fuzz='^FuzzRemotePath$' -fuzztime=30s` or substitute `FuzzMappingRoundTrip`.
+
+CodeQL analyzes Go and GitHub Actions separately on pull requests, pushes to `main` and a weekly schedule. Dependabot checks Go modules and action references weekly. Review each proposed update against the supported Go version; none of these checks automatically merges a change.
+
+Set `community.omarchy-drive/manifest.json` to the numeric `major.minor.patch` version before merging. The release job rejects a mismatched tag. For example, `v0.8.0-rc.1` and `v0.8.0+build.2` both require `0.8.0` in the manifest. To publish the release, check out the merged commit and push a new [SemVer](https://semver.org/) tag, for example:
 
 ```sh
 git tag -a v0.8.0 -m 'Release 0.8.0'

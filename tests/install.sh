@@ -87,6 +87,17 @@ chmod +x bin/go
 reject --check
 grep -q 'Go 1.23' output
 rm bin/go
+cat > bin/rclone <<'SH'
+#!/usr/bin/env bash
+[[ $* == version ]] && echo 'rclone v1.75.9'
+SH
+chmod +x bin/rclone
+reject --check
+grep -q 'rclone 1.76.0' output
+reject
+grep -q 'rclone 1.76.0' output
+[[ ! -e $plugin && ! -e $state ]]
+rm bin/rclone
 touch "$RCLONE_CONFIG"
 reject --check
 grep -q 'rclone config' output

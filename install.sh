@@ -28,7 +28,7 @@ go_version=$(go env GOVERSION)
 [[ $(vercmp "${go_version#go}" 1.23) -ge 0 ]] || fail 'Go 1.23 or later is required.'
 rclone_info=$(rclone version)
 version=${rclone_info%%$'\n'*}
-[[ $(vercmp "${version#rclone v}" 1.68.0) -ge 0 ]] || fail 'rclone 1.68.0 or later is required.'
+[[ $(vercmp "${version#rclone v}" 1.76.0) -ge 0 ]] || fail 'rclone 1.76.0 or later is required for safe version recovery.'
 manager=$(systemctl --user show --property=Version --value) || fail 'No systemd user session. Run from your Omarchy desktop.'
 [[ $(vercmp "$manager" 254) -ge 0 ]] || fail 'systemd 254 or later is required.'
 omarchy plugin validate "$PWD/$plugin"
