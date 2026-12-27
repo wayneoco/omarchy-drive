@@ -3,10 +3,11 @@
 set -euo pipefail
 umask 077
 
-usage() { echo 'Usage: ./install.sh [--check]'; }
+usage() { echo 'Usage: ./install.sh [--check | --doctor]'; }
 [[ $# -le 1 ]] || { usage; exit 2; }
 case ${1:-} in
   --check) check_only=true ;;
+  --doctor) check_only=false ;;
   '') check_only=false ;;
   -h|--help) usage; exit 0 ;;
   *) usage; exit 2 ;;
@@ -14,6 +15,11 @@ esac
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source ./lib/installation.sh
+if [[ ${1:-} == --doctor ]]; then
+  source ./lib/doctor.sh
+  doctor 2>/dev/null
+  exit 0
+fi
 
 printf 'Checking dependencies…\n'
 for cmd in pacman vercmp omarchy omarchy-shell qs go rclone notify-send systemctl systemd-run flock jq; do

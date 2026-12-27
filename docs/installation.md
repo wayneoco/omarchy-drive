@@ -56,6 +56,8 @@ Click the Drive icon to open the dashboard. Start with a disposable folder and r
 
 ### If installation fails
 
+Run `./install.sh --doctor` for a [read-only local health report](troubleshooting.md#run-local-diagnostics). It does not require a configured remote.
+
 `--check` is a preflight, not a trial deployment. During installation the newly built worker also reads the saved mappings under the transfer lock. An incompatible state file stops the upgrade before any installed files are replaced.
 
 - **Before systemd accepts the deployment:** Drive prepares the plugin and both user units before replacing files. If a replacement, verification or user-manager reload fails, the installer attempts to restore the previous files under the same lock. A fresh install removes its own replacements, not your state directory. The installer never rolls back mappings, preferences, version archives, cached edits or bisync listings. Drive stages replacements alongside their destinations so it can restore files without copying across filesystems.
