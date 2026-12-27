@@ -32,6 +32,8 @@ While a writable session is open or awaiting recovery, Drive skips that remote�
 
 ### Cache and interrupted writes
 
+A missing mount folder or an external unmount does not mean uploads finished. If installation or removal reports **Writable recovery pending**, use the existing Drive widget to recover the original account, wait for uploads to finish, and unmount normally. Retry `--check` only after recovery. Never clear the cache to make an update pass.
+
 Drive uses rclone’s `writes` cache under `~/.local/state/omarchy-drive/write-cache/`, with a private directory per remote name. The initial cache size target is 5 GiB and the free-space reserve is 2 GiB. Choose 1–1024 GiB for each; Drive remembers the last values for that account. These are eviction targets, not hard quotas. Open files, pending writes and the interval between cache checks can cause temporary overruns. Cached content can remain on disk after unmount and is **not encrypted by Drive**.
 
 - If an upload fails, leave the mount attached, check connectivity and available space, then refresh. Avoid editing or removing the cache. An empty queue does not prove a folder is current or another client has not changed a file.

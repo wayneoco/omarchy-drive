@@ -74,8 +74,19 @@ cat > bin/omarchy <<'SH'
 case "$*" in
   'plugin validate '*)
     if [[ ${TEST_START_TRANSFER:-} == yes ]]; then flock -n 8 || exit 1; fi
+    if [[ -n ${TEST_LATE_MARKER:-} && $3 == */.drive-install.*/* ]]; then
+      cp "$HOME/pending" "$TEST_LATE_MARKER" || exit 1
+    fi
     exec omarchy-plugin-validate "$3" ;;
   'plugin list') test -f "$HOME/registered" && echo 'community.omarchy-drive enabled' ;;
+  'plugin list --json')
+    case ${TEST_REGISTRY:-enabled} in
+      offline) echo 'private-shell-error' >&2; exit 1 ;;
+      malformed) echo 'private-shell-output' ;;
+      missing) echo '[{"id":"other","enabled":true}]' ;;
+      disabled) echo '[{"id":"community.omarchy-drive","kinds":["bar-widget"],"enabled":false}]' ;;
+      enabled) test -f "$HOME/registered" && echo '[{"id":"community.omarchy-drive","kinds":["bar-widget"],"active":false,"enabled":true}]' ;;
+    esac ;;
   'plugin remove community.omarchy-drive --yes')
     test -f "$HOME/stopped" || exit 1
     mv "$HOME/.config/omarchy/plugins/community.omarchy-drive" "$HOME/removed-plugin" ;;
@@ -254,6 +265,16 @@ rm "$HOME/reloaded"
 mv "$RCLONE_CONFIG" saved-config
 run --doctor
 grep -q 'Sync timer enabled and active' output
+grep -q 'registered and enabled' output
+TEST_REGISTRY=disabled run --doctor
+grep -q 'WARN.*Drive is disabled' output
+TEST_REGISTRY=missing reject --doctor
+grep -q 'FAIL.*not registered' output
+for registry in offline malformed; do
+  TEST_REGISTRY=$registry reject --doctor
+  grep -q 'FAIL.*Cannot check plugin registration' output
+  if grep -q 'private-shell' output; then exit 1; fi
+done
 if grep -Eq 'test home|fixture|Documents|/tmp/' output; then exit 1; fi
 TEST_TIMER=broken reject --doctor
 grep -q 'disabled or inactive' output
@@ -277,6 +298,73 @@ grep -q 'Cannot verify mount records' output
 if grep -q 'private-invalid' output; then exit 1; fi
 rm "$state/preferences.json"
 rmdir "$state/write-cache/invalid" "$state/write-cache"
+
+# A detached session is still a recovery obligation. Never inspect file data
+# or run a worker to decide whether removal is safe.
+key=$(printf 'fixture' | sha256sum)
+cache="$state/write-cache/${key%% *}"
+marker="$cache/session.json"
+mkdir -m 700 "$state/write-cache" "$cache"
+printf 'unuploaded fixture\n' > "$cache/edit"
+jq -n --arg config "$RCLONE_CONFIG" --arg token "omarchy-drive-write-$EUID-$(printf '%032d' 1)" '
+  {name:"fixture",type:"alias",config:$config,binding:("a"*64),token:$token,cacheMax:5,reserve:2}' > "$HOME/pending"
+jq '.token=""' "$HOME/pending" > clean-marker
+cp clean-marker "$marker"
+run --check
+script="$repo/uninstall.sh" run --check
+run --doctor
+grep -q 'No Drive mount or pending' output
+# Start clean but change the marker between initial validation and deployment.
+TEST_LATE_MARKER=$marker reject
+grep -q 'Writable recovery pending' output
+cmp "$HOME/pending" "$marker"
+reject --doctor
+grep -q 'Detached writable session' output
+for command in install uninstall; do
+  script="$repo/$command.sh" reject --check
+  grep -q 'Writable recovery pending' output
+done
+reject
+grep -q 'Writable recovery pending' output
+script="$repo/uninstall.sh" reject --yes
+grep -q 'Writable recovery pending' output
+cmp "$HOME/pending" "$marker"
+for change in 'del(.token)' '.token=null' '.token=false' '.binding="bad"' '.name="changed"' '.type="alias\n"'; do
+  jq "$change" clean-marker > "$marker"
+  reject --check
+  grep -q 'Cannot verify writable sessions' output
+done
+# Keep numeric spellings intact even on jq versions which normalize 5.0.
+sed 's/"cacheMax": 5,/"cacheMax": 5.0,/' clean-marker > "$marker"
+reject --check
+grep -q 'Cannot verify writable sessions' output
+sed 's/"token": ""/"token": "pending", "token": ""/' clean-marker > "$marker"
+reject --check
+grep -q 'Writable recovery pending' output
+hidden=$(printf '.fixture' | sha256sum)
+mkdir -m 700 "$state/write-cache/${hidden%% *}"
+jq '.name=".fixture"' clean-marker > "$state/write-cache/${hidden%% *}/session.json"
+cp clean-marker "$marker"
+reject --check
+grep -q 'Cannot verify writable sessions' output
+mv "$state/write-cache/${hidden%% *}" "$sandbox/invalid-name"
+rm "$marker"
+reject --check
+grep -q 'Cannot verify writable sessions' output
+ln -s "$sandbox/clean-marker" "$marker"
+script="$repo/uninstall.sh" reject --yes
+grep -q 'Cannot verify writable sessions' output
+rm "$marker"
+cp clean-marker "$marker"
+chmod 755 "$cache"
+reject --check
+grep -q 'Cannot verify writable sessions' output
+chmod 700 "$cache"
+grep -Fxq 'unuploaded fixture' "$cache/edit"
+[[ ! -e $HOME/stopped && ! -e $HOME/reloaded ]]
+check_preserved
+cmp expected-drive "$plugin/drive"
+mv "$state/write-cache" "$sandbox/tested-cache"
 touch "$HOME/reloaded"
 # Replace the fixture by rename; the just-executed candidate can still be mapped.
 cp expected-drive "$plugin/old"
