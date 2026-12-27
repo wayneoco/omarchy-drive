@@ -4,12 +4,12 @@
 
 ## Requirements
 
-These are the earliest versions with the required features, not a fully tested compatibility matrix. Use current releases, especially for two-way sync.
+These are the supported minimums, not a guarantee for every backend. Use current releases, especially for two-way sync. If upgrading from an older Drive installation, update rclone before running the installer. Earlier rclone versions can reject link-control flags or follow symbolic links during remote restore.
 
 | Dependency | Minimum | Tested with | Required feature |
 | --- | --- | --- | --- |
 | Go | 1.23 | 1.27.4 | Build the worker during installation and updates; not needed at runtime |
-| rclone | 1.68.0 | 1.76.0 | [`listremotes --json`](https://github.com/rclone/rclone/releases/tag/v1.68.0) and bisync options for conflicts and version history |
+| rclone | 1.76.0 | 1.76.0 and 1.76.1 | Remote version recovery with link protections, bisync and writable cache support |
 | systemd | 254 | 262.2 | [`systemd-run --expand-environment=no`](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) and user timers |
 
 For the desktop dependencies below, the oldest compatible releases have not been established. Use the Omarchy-packaged versions together rather than installing standalone Quickshell or Qt builds.

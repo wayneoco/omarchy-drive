@@ -1,10 +1,12 @@
 # Exercise the actual workflow scripts, not a second implementation of SemVer.
+require 'json'
 require 'open3'
 require 'tmpdir'
 require 'yaml'
 
 jobs = YAML.safe_load(File.read(File.join(__dir__, '../.github/workflows/release.yml'))).fetch('jobs')
 validate = jobs.fetch('version').fetch('steps').find { |step| step['id'] == 'semver' }.fetch('run')
+manifest = jobs.fetch('version').fetch('steps').find { |step| step['id'] == 'manifest' }.fetch('run')
 publish = jobs.fetch('publish').fetch('steps').first.fetch('run')
 
 stable = %w[v0.0.0 1.2.3 v10.3.4+build-test 1.0.0+001]
@@ -14,6 +16,12 @@ invalid = %w[latest v1.2 v01.2.3 1.02.3 1.0.03 v1.2.3-01 1.2.3-rc.00 1.2.3- 1.2.
 
 Dir.mktmpdir do |dir|
   # Only a fake gh is on PATH. No inherited token, repository checkout or network calls.
+  plugin = File.join(dir, 'community.omarchy-drive')
+  Dir.mkdir(plugin)
+  file = File.join(plugin, 'manifest.json')
+  jq = ENV.fetch('PATH').split(':').map { |path| File.expand_path('jq', path) }.find { |path| File.executable?(path) }
+  abort 'Install jq to run release tests' unless jq
+  File.symlink(jq, File.join(dir, 'jq'))
   gh = File.join(dir, 'gh')
   File.write(gh, <<~'BASH')
     #!/bin/bash
@@ -43,6 +51,18 @@ Dir.mktmpdir do |dir|
     abort "Incorrect classification: #{tag}" unless File.readlines(output, chomp: true) == expected
     next if expected.empty?
 
+    core = tag.delete_prefix('v').split(/[-+]/).first
+    File.write(file, JSON.generate(version: core))
+    log, status = run.call(manifest)
+    abort "Matching version rejected for #{tag}: #{log}" unless status.success?
+    ["#{core}.1", "#{core}\n", nil, 123].each do |wrong|
+      File.write(file, JSON.generate(version: wrong))
+      _, status = run.call(manifest)
+      abort "Manifest mismatch accepted for #{tag}" if status.success?
+    end
+    File.delete(file)
+    _, status = run.call(manifest)
+    abort 'Missing manifest accepted' if status.success?
     env['PRERELEASE'] = prerelease
     log, status = run.call(publish)
     abort "Publication failed for #{tag}: #{log}" unless status.success?
@@ -55,4 +75,4 @@ Dir.mktmpdir do |dir|
     abort "Moved tag not rejected: #{tag}" if status.success? || File.exist?(args) || !log.include?('no longer points')
   end
 end
-puts 'Release checks passed: stable, prerelease, invalid and moved tags.'
+puts 'Release checks passed: stable, prerelease, invalid and moved tags, manifest matching.'

@@ -35,6 +35,22 @@ jobs:
           if [[ ${GITHUB_REF_NAME%%+*} == *-* ]]; then prerelease=true; fi
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
+      - name: Check out the tagged source
+        if: steps.semver.outputs.valid == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: manifest
+        name: Match the release version to the plugin manifest
+        if: steps.semver.outputs.valid == 'true'
+        shell: bash
+        run: |
+          tag=${GITHUB_REF_NAME#v}
+          if ! jq -e --arg core "${tag%%[-+]*}" '.version == $core' community.omarchy-drive/manifest.json >/dev/null; then
+            echo 'Tag and manifest must have the same major.minor.patch version.' >&2
+            exit 1
+          fi
+
   ci:
     needs: version
     if: needs.version.outputs.valid == 'true'
