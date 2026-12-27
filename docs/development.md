@@ -66,6 +66,10 @@ Only default-branch scheduled or manual runs can report issues. A separate job w
 
 Compare a failed probe with pinned CI and reproduce with disposable data before changing dependencies. Investigate unresolved data-integrity failures before releasing. The monitor never commits dependency updates or publishes a release.
 
+### Test distribution locally
+
+On Linux x86-64 run `make test-bundle` to build the standalone archive and test it in a disposable home. To keep the output, use `out=$(mktemp -d)` then `./scripts/bundle.sh "$out"` and `./tests/install.sh --portable "$out"`. Use a clean tree. The package includes a static Go worker, its license notices, plugin, units, installers and guides. The source installer contains an empty digest; only the packager sets it in the distributed copy. The tests reject missing, substituted and wrong-platform workers, and fail if installation or diagnostics call Go. Local builds have no GitHub attestation.
+
 ### Publishing a release
 
 Set `community.omarchy-drive/manifest.json` to the numeric `major.minor.patch` version before merging. The release job rejects a mismatched tag. For example, `v0.8.0-rc.1` and `v0.8.0+build.2` both require `0.8.0` in the manifest. To publish the release, check out the merged commit and push a new [SemVer](https://semver.org/) tag, for example:
@@ -75,4 +79,4 @@ git tag -a v0.8.0 -m 'Release 0.8.0'
 git push origin v0.8.0
 ```
 
-The `v` prefix is optional. The release workflow reruns CI on the tagged commit, then publishes a GitHub Release with generated notes and GitHub’s source archives. Tags such as `v0.8.0-rc.1` produce prereleases. Non-SemVer tags, tag updates and deletions are ignored. The workflow does not choose a version, edit the manifest or create tags.
+The `v` prefix is optional. The release workflow reruns CI on the tagged commit, then publishes a GitHub Release with generated notes, GitHub’s source archives, `omarchy-drive-linux-amd64.tar.gz` and `SHA256SUMS`. Stable Go CI tests the extracted bundle and passes those exact bytes to the publishing job. Only the tag publication job requests attestation and OIDC write permissions. It verifies the checksum, attests both files, rechecks the tag and publishes without checking out or running project code. Verify the published archive using the [installation instructions](installation.md#linux-x86-64-bundle) before announcing a release. Tags such as `v0.8.0-rc.1` produce prereleases. Non-SemVer tags, tag updates and deletions are ignored. The workflow does not choose a version, edit the manifest or create tags.

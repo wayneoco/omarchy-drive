@@ -62,8 +62,35 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
+      # Never check out or execute project code with publication permissions.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-amd64
+      - name: Check the exact release asset pair
+        run: |
+          sha256sum omarchy-drive-linux-amd64.tar.gz | cmp - SHA256SUMS
+      - name: Check tag before issuing provenance
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [[ $commit != "$GITHUB_SHA" ]]; then
+            echo 'Tag no longer points at the tested commit.' >&2
+            exit 1
+          fi
+      - name: Sign build provenance for the tested archive and checksum
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            omarchy-drive-linux-amd64.tar.gz
+            SHA256SUMS
+          create-storage-record: false
       - name: Publish the tested tag with generated notes
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
@@ -76,4 +103,5 @@ jobs:
           flags=()
           if [[ $PRERELEASE == true ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${flags[@]}"
+            --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${flags[@]}" \
+            omarchy-drive-linux-amd64.tar.gz SHA256SUMS
