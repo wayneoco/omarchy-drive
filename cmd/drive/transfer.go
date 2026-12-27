@@ -193,7 +193,7 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 		return err
 	}
 	args = append(args, "--stats", "2s", "--stats-one-line", "--use-json-log", "--color", "NEVER", "-v", "--retries", "1")
-	cmd := exec.Command("rclone", args...)
+	cmd := exec.Command("rclone", s.prefs.transferArgs(args)...)
 	stderr, err := cmd.StderrPipe()
 	if err == nil {
 		err = cmd.Start()

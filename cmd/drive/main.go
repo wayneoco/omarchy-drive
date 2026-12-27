@@ -57,6 +57,16 @@ func request(args []string) (any, error) {
 	switch action {
 	case "state":
 		return readState()
+	case "preferences":
+		dir, err := workerDir()
+		if err != nil {
+			return nil, err
+		}
+		return loadPreferences(dir)
+	case "save-preferences":
+		if len(args) == 1 {
+			return nil, savePreferences(args[0])
+		}
 	case "about":
 		return aboutInfo()
 	case "check-update":
