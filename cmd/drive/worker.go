@@ -1,0 +1,224 @@
+package main
+
+import (
+	"errors"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"time"
+)
+
+func notify(message string) {
+	_ = exec.Command("notify-send", "Drive", message).Run()
+}
+
+func setTimer(enabled bool) error {
+	action := "disable"
+	if enabled {
+		action = "enable"
+	}
+	return exec.Command("systemctl", "--user", action, "--now", "omarchy-drive.timer").Run()
+}
+
+func worker(action string, args ...string) error {
+	err := withWorkerLock(func(s *workerState) error {
+		if s.Active != "" {
+			if j := s.find(s.ActiveID); j != nil {
+				failed := true
+				j.Paused, j.Failed = true, &failed
+			}
+			s.Active, s.ActiveID, s.Progress = "", "", ""
+			if err := s.save(); err != nil {
+				return err
+			}
+			notify("Interrupted transfer. Review the affected folder before retrying.")
+			return nil
+		}
+		return s.dispatch(action, args)
+	})
+	if errors.Is(err, errDriveBusy) {
+		if action != "due" {
+			notify(errDriveBusy.Error())
+		}
+		return nil
+	}
+	if errors.Is(err, errStaleMapping) {
+		notify(errStaleMapping.Error())
+		return nil
+	}
+	return err
+}
+
+func (s *workerState) dispatch(action string, args []string) error {
+	switch action {
+	case "init":
+		if s.Account == nil {
+			accounts, err := configured()
+			if err != nil {
+				return err
+			}
+			s.Account = defaultAccount(accounts)
+		}
+		return s.save()
+	case "all", "due":
+		selected := s.Account
+		if action == "all" && len(args) != 0 {
+			var account Account
+			if err := decodeStrict([]byte(args[0]), &account); err != nil {
+				return err
+			}
+			selected = &account
+		}
+		for _, j := range s.Jobs {
+			if j.Paused || !j.Ready || j.Mode == "Mirror" {
+				continue
+			}
+			if action == "all" && (selected == nil || j.Account != *selected) {
+				continue
+			}
+			if action == "due" && (j.Minutes == 0 || time.Now().Unix()-j.Last < int64(j.Minutes)*60) {
+				continue
+			}
+			if err := s.runMapping(j, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "once":
+		if len(args) != 4 || args[0] != "Download" && args[0] != "Upload" || !filepath.IsAbs(args[1]) || args[2] != "" && !validRemotePath(args[2]) {
+			return errors.New("Invalid one-time transfer")
+		}
+		manual := &mapping{ID: "manual", Local: args[1]}
+		if err := decodeStrict([]byte(args[3]), &manual.Account); err != nil {
+			return err
+		}
+		prefix, err := require(manual.Account)
+		if err != nil {
+			return err
+		}
+		src, dst := manual.Local, prefix+args[2]
+		if args[0] == "Download" {
+			src, dst = dst, src
+		}
+		return s.transfer(manual, []string{"copy", src, dst, "--ignore-existing"})
+	}
+	if len(args) != 1 {
+		return errors.New("Invalid worker arguments")
+	}
+	switch action {
+	case "switch":
+		var account Account
+		if err := decodeStrict([]byte(args[0]), &account); err != nil {
+			return err
+		}
+		accounts, err := configured()
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(accounts, account) && !slices.ContainsFunc(s.Jobs, func(j *mapping) bool { return j.Account == account }) {
+			return errors.New("Unknown remote")
+		}
+		s.Account = &account
+		return s.save()
+	case "pause", "resume", "remove":
+		j := s.find(args[0])
+		if j == nil {
+			return errors.New("This mapping no longer exists. Reopen the Drive menu.")
+		}
+		if action == "remove" {
+			s.Jobs = slices.DeleteFunc(s.Jobs, func(other *mapping) bool { return other == j })
+		} else {
+			if action == "resume" && j.Failed != nil && *j.Failed {
+				notify("Preview and run successfully before resuming.")
+				return nil
+			}
+			j.Paused = action == "pause"
+		}
+		if err := s.save(); err != nil {
+			return err
+		}
+		if action == "remove" && !s.scheduled() {
+			return setTimer(false)
+		}
+		return nil
+	case "add", "run", "settings":
+		return s.applyReview(action, args[0])
+	default:
+		return errors.New("Unknown action")
+	}
+}
+
+func (s *workerState) applyReview(action, raw string) error {
+	draft, current, err := s.draft(action, raw)
+	if err != nil {
+		return err
+	}
+	if action == "add" {
+		if _, err := require(draft.Account); err != nil {
+			return err
+		}
+		if err := s.checkFolders(&draft, true); err != nil {
+			return err
+		}
+	}
+	if draft.Minutes != 0 && (current == nil || current.Minutes == 0) {
+		if err := setTimer(true); err != nil {
+			return err
+		}
+	}
+	var original mapping
+	if current == nil {
+		current = &draft
+		s.Jobs = append(s.Jobs, current)
+	} else {
+		original = *current
+		*current = draft
+	}
+	if action != "run" {
+		if err := s.save(); err != nil {
+			return err
+		}
+	}
+	if action == "settings" {
+		if original.Minutes != 0 && !s.scheduled() {
+			if err := setTimer(false); err != nil {
+				return err
+			}
+		}
+		if original.Mode == current.Mode {
+			notify("Sync schedule saved.")
+			return nil
+		}
+	}
+	return s.runMapping(current, true)
+}
+
+func (s *workerState) pauseFailed(j *mapping, message string) error {
+	failed := true
+	j.Paused, j.Failed = true, &failed
+	if err := s.save(); err != nil {
+		return err
+	}
+	notify(message)
+	return nil
+}
+
+func (s *workerState) runMapping(j *mapping, reviewed bool) error {
+	if err := s.checkFolders(j, false); err != nil {
+		return s.pauseFailed(j, "Local folder missing or replaced. Mapping paused.")
+	}
+	if _, err := require(j.Account); err != nil {
+		return s.pauseFailed(j, "Cannot verify the configured remote. Mapping paused.")
+	}
+	if j.initialMerge() {
+		proceed, err := s.prepareMerge(j, reviewed)
+		if err != nil || !proceed {
+			return err
+		}
+	}
+	args, err := s.command(j, reviewed)
+	if err != nil {
+		return err
+	}
+	return s.transfer(j, args)
+}

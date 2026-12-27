@@ -25,22 +25,38 @@ check_idle() (
   if [[ -e $state/state.json ]]; then check_state; fi
 )
 
+# The only other service shipped under this plugin ID. Compare every byte.
+previous_service() {
+  cmp -s - "$1" <<'UNIT'
+[Unit]
+Description=Run due Omarchy Drive folder transfers
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.config/omarchy/plugins/community.omarchy-drive/drive.py due
+UMask=0077
+UNIT
+}
+
 check_installation() {
   local worker unit
   # A previous plugin ID may share the timer and private mapping database.
-  for worker in "$HOME"/.config/omarchy/plugins/*/drive.py; do
-    if [[ -f $worker && $worker != "$target/drive.py" ]] && grep -Fq 'omarchy-drive.timer' "$worker"; then
+  for worker in "$HOME"/.config/omarchy/plugins/*/{drive,drive.py}; do
+    if [[ -f $worker && ${worker%/*} != "$target" ]] && LC_ALL=C grep -aFq 'omarchy-drive.timer' "$worker"; then
       fail "Another Drive installation exists at ${worker%/*}. Do not run two copies against the same mappings."
     fi
   done
   if [[ -e $target || -L $target ]]; then
-    [[ ! -L $target && -f $target/manifest.json && -f $target/drive.py ]] || fail "Unexpected plugin directory: $target"
+    [[ ! -L $target && -f $target/manifest.json && ( -f $target/drive || -f $target/drive.py ) ]] || fail "Unexpected plugin directory: $target"
     jq -e --arg id "$plugin" '.id == $id' "$target/manifest.json" >/dev/null || fail 'Installed plugin ID does not match.'
     [[ ! -e $target/.git && ! -L $target/.git ]] || fail 'The installed plugin is Git-managed. Manage it through its checkout instead.'
   fi
   for unit in omarchy-drive.service omarchy-drive.timer; do
-    if [[ -L $units/$unit ]] || { [[ -e $units/$unit ]] && ! cmp -s "$unit" "$units/$unit"; }; then
-      fail "Existing $units/$unit differs from this release. Review it before continuing."
+    [[ ! -e $units/$unit && ! -L $units/$unit ]] && continue
+    if [[ -f $units/$unit && ! -L $units/$unit ]]; then
+      cmp -s "$unit" "$units/$unit" && continue
+      if [[ $unit == omarchy-drive.service ]] && previous_service "$units/$unit"; then continue; fi
     fi
+    fail "Existing $units/$unit differs from this release. Review it before continuing."
   done
 }
