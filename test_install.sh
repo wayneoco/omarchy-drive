@@ -22,7 +22,9 @@ SH
 cat > bin/omarchy <<'SH'
 #!/usr/bin/env bash
 case "$*" in
-  'plugin validate '*) exec omarchy-plugin-validate "$3" ;;
+  'plugin validate '*)
+    if [[ ${TEST_START_TRANSFER:-} == yes ]]; then flock -n 8 || exit 1; fi
+    exec omarchy-plugin-validate "$3" ;;
   'plugin list') test -f "$HOME/registered" && echo 'community.omarchy-drive enabled' ;;
   'bar put community.omarchy-drive --section right') touch "$HOME/placed" ;;
   *) exit 1 ;;
@@ -52,8 +54,29 @@ cmp "$repo/community.omarchy-drive/drive.py" "$plugin/drive.py"
 printf '{"jobs":[],"history":[],"account":{"name":"fixture","type":"alias"}}\n' > "$state/state.json"
 cp "$state/state.json" expected
 printf '# older release\n' >> "$plugin/drive.py"
-flock "$state/lock" "$installer" </dev/null >output 2>&1 && exit 1
+# Refuse both paths before prompting, creating backups or changing the installation.
+exec 8>>"$state/lock"
+flock -n 8
+reject --check
 grep -q 'transfer is running' output
+reject
+grep -q 'transfer is running' output
+flock -u 8
+# The validation stub locks the inherited descriptor after the initial check.
+TEST_START_TRANSFER=yes reject
+grep -q 'transfer is running' output
+flock -u 8
+exec 8>&-
+cmp expected "$state/state.json"
+jq '.active = "interrupted"' expected > "$state/state.json"
+reject --check
+grep -q 'interrupted transfer' output
+reject
+grep -q 'interrupted transfer' output
+jq -e '.active == "interrupted"' "$state/state.json" >/dev/null
+cp expected "$state/state.json"
+grep -q 'older release' "$plugin/drive.py"
+if compgen -G "$state/before-update.*" >/dev/null; then exit 1; fi
 run
 cmp expected "$state/state.json"
 cmp "$repo/community.omarchy-drive/drive.py" "$plugin/drive.py"

@@ -41,6 +41,8 @@ It validates and installs `community.omarchy-drive` under `~/.config/omarchy/plu
 
 Click the Drive icon to open the dashboard. Start with a disposable folder and review the preview before confirming. **Two-way sync can propagate deletions; it is not a substitute for an independent backup.**
 
+**Transfer safety:** Both `./install.sh` and `./install.sh --check` exit without interrupting a busy Drive worker. Wait for it to finish, then retry. The installer checks again before replacing files and holds the worker lock through deployment. It also refuses state marked as interrupted. The lock covers this plugin’s jobs, not unrelated rclone processes.
+
 **Updates:** Run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
 
 ## Accounts

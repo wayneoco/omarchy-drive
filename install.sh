@@ -20,10 +20,29 @@ target="$HOME/.config/omarchy/plugins/$plugin"
 units="$HOME/.config/systemd/user"
 state="$HOME/.local/state/omarchy-drive"
 
+lock_drive() {
+  flock -n 9 || fail 'A Drive transfer is running. Wait for it to finish, then retry.'
+}
+
+check_state() {
+  jq -e '(.jobs | type == "array") and (.active | not)' "$state/state.json" >/dev/null ||
+    fail 'Drive state is invalid or reports an interrupted transfer. Review it before updating.'
+}
+
+# Probe without creating files. Release the lock before any interactive setup.
+check_idle() (
+  if [[ -e $state/lock ]]; then
+    exec 9<"$state/lock"
+    lock_drive
+  fi
+  if [[ -e $state/state.json ]]; then check_state; fi
+)
+
 printf 'Checking dependencies…\n'
 for cmd in pacman vercmp omarchy omarchy-shell rclone notify-send systemctl systemd-run flock jq; do
   command -v "$cmd" >/dev/null || fail "Missing command: $cmd. See Requirements in README.md."
 done
+check_idle
 pacman -Q omarchy quickshell qt6-declarative python python-gobject gtk3 rclone systemd libnotify ||
   fail 'Install the missing packages listed above, then try again.'
 /usr/bin/python3 -B - <<'PY'
@@ -67,20 +86,22 @@ if [[ $remotes == 0 ]]; then
   (( remotes > 0 )) || fail 'Run rclone config to create a named remote, then try again.'
 fi
 if $check_only; then
+  check_idle
   echo 'Checks passed. Run ./install.sh to install or update Drive.'
   exit 0
 fi
 
-mkdir -p "${target%/*}" "$units" "$state"
+mkdir -p "$state"
 # init takes the worker lock itself. Never reinitialize an existing mapping database.
 if [[ ! -e $state/state.json ]]; then
   /usr/bin/python3 -B "$plugin/drive.py" init
   [[ -f $state/state.json ]] || fail 'Initialization did not finish. Retry when Drive is idle.'
 fi
+# A transfer may have started during setup. Keep the worker lock through deployment.
 exec 9>>"$state/lock"
-flock -n 9 || fail 'A transfer is running. Wait for it to finish, then retry.'
-jq -e '(.jobs | type == "array") and (.active | not)' "$state/state.json" >/dev/null ||
-  fail 'Drive state is invalid or reports an interrupted transfer. Review it before updating.'
+lock_drive
+check_state
+mkdir -p "${target%/*}" "$units"
 
 stage=$(mktemp -d "$HOME/.config/omarchy/.drive-install.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
