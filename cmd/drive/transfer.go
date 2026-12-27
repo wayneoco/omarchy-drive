@@ -113,6 +113,7 @@ func preview(action string, args ...string) (string, error) {
 }
 
 const mirrorDeleteLimit = "--max-delete threshold reached"
+const bisyncDeleteLimit = "Safety abort: too many deletes"
 
 func dryRun(args []string) (string, error) {
 	const limit = 58000
@@ -229,7 +230,11 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 	stopped := listenForStop(listener, cmd.Process, twoWay)
 	blocked, readErr := s.captureProgress(stderr, log)
 	if readErr != nil {
-		_ = cmd.Process.Kill()
+		if twoWay {
+			_ = stderr.Close() // The pipe itself could not be drained.
+		} else {
+			_ = cmd.Process.Kill()
+		}
 	}
 	waitErr := cmd.Wait()
 	listener.Close()
@@ -243,13 +248,24 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 		// Even a graceful exit may have applied only part of the transfer.
 		reason, message = "cancelled", "Transfer stopped. Check both folders before retrying."
 		_, _ = log.WriteString("\nStop requested by user. Changes already made were not rolled back.\n")
-	} else if waitErr == nil && readErr == nil {
+	} else if waitErr == nil && (twoWay || readErr == nil) {
 		reason, message = "", "Transfer complete"
 		if s.stopBatch {
 			message = "Two-way sync complete. Mapping paused."
 		}
 	} else if blocked {
 		reason, message = "deletions", "Deletion limit reached. Check both folders for changes before retrying."
+	}
+	if run.progressLost {
+		s.stopBatch, j.Paused = true, true
+		if reason == "" {
+			message = "Two-way sync complete, but progress reporting failed. Mapping paused. Check storage before resuming."
+		} else {
+			message += " The progress log may be incomplete."
+		}
+		if info, err := log.Stat(); err == nil && info.Size()+int64(len(message)+2) <= runLogLimit {
+			_, _ = log.WriteString("\n" + message + "\n")
+		}
 	}
 	return errors.Join(s.finish(j, run, started, reason, message), readErr)
 }
@@ -313,14 +329,35 @@ func parseLogLine(line string) (text, progress string, stats *transferStats) {
 	return text, progress, stats
 }
 
+const runLogLimit = 2_000_000
+
 func (s *workerState) captureProgress(stderr io.Reader, log *os.File) (bool, error) {
-	const limit = 2_000_000
-	blocked, size := false, 0
 	scanner := bufio.NewScanner(stderr)
-	scanner.Buffer(nil, limit)
+	scanner.Buffer(nil, runLogLimit)
+	blocked, err := s.recordProgress(scanner, log)
+	if err == nil || s.ActiveRun == nil || s.ActiveRun.Mode != "Two-way" {
+		return blocked, err
+	}
+	// Interrupting bisync can invalidate its listings. Keep draining under
+	// lock, but stop writing progress and discard incomplete totals.
+	s.ActiveRun.progressLost = true
+	s.Stats = nil
+	for scanner.Scan() {
+		if strings.Contains(scanner.Text(), bisyncDeleteLimit) {
+			blocked = true
+		}
+	}
+	// An oversized line stops the scanner before the underlying pipe ends.
+	_, err = io.Copy(io.Discard, stderr)
+	return blocked, err
+}
+
+func (s *workerState) recordProgress(scanner *bufio.Scanner, log *os.File) (bool, error) {
+	const limit = runLogLimit
+	blocked, size := false, 0
 	for scanner.Scan() {
 		line, progress, stats := parseLogLine(strings.ToValidUTF8(scanner.Text(), "�"))
-		if strings.Contains(line, "Safety abort: too many deletes") || strings.Contains(line, mirrorDeleteLimit) {
+		if strings.Contains(line, bisyncDeleteLimit) || strings.Contains(line, mirrorDeleteLimit) {
 			blocked = true
 		}
 		if len(line) >= limit {

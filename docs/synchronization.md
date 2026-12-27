@@ -26,6 +26,10 @@ Choose **Backup** to copy local changes to the cloud, **Download** for the oppos
 - A user timer checks scheduled folders once per minute after setup. Jobs run only while the user service manager runs. Failures pause the mapping; review Activity and retry manually before resuming. If bisync requires a resync, back up both sides and reconcile differences before recreating the mapping. Do not blindly resync.
 - Private local state, bisync listings and logs: `~/.local/state/omarchy-drive/`. Drive retires individual run logs as their entries leave Activity. Logs are bounded; the viewer shows the last 24,000 bytes. Shared legacy logs and versioned files are not part of this cleanup. Removing a mapping does not erase historical state. Do not delete state while using the plugin.
 
+**Two-way progress reporting failed:** If Drive cannot save a progress update or write the log, it lets the running Two-way sync finish rather than interrupting bisync. The dashboard may stop updating. Keep Drive running and wait for the result. Drive pauses that folder, skips the remaining jobs in this batch and sends a warning even with **Issues only** selected. Other schedules remain in place.
+
+Activity can show **Complete** for a successful sync with an incomplete log and no totals. Check free disk space, compare both folders and review Activity before resuming. If the final result could not be saved, follow the [interruption instructions](troubleshooting.md) instead. Do not reset the baseline just because progress stopped updating.
+
 [Preview folder details and activity](images/activity.png) · [Preview the browser, protections and transfer windows](images/dialogs.png)
 
 ## Retry a failed mapping
