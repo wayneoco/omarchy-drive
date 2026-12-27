@@ -127,8 +127,8 @@ func (s *workerState) preflightFailure(j *mapping, started time.Time, reason, me
 
 func (s *workerState) finish(j *mapping, run *activeRun, started time.Time, reason, message string) error {
 	now := time.Now()
-	// Failed folder/remote checks and interruption never advance the schedule.
-	if run != nil && reason != "local" && reason != "remote" && reason != "interrupted" {
+	// Failed checks, interruptions and user stops never advance the schedule.
+	if run != nil && reason != "local" && reason != "remote" && reason != "interrupted" && reason != "cancelled" {
 		j.Last = now.Unix()
 	}
 	failed, blocked := reason != "", reason == "deletions"

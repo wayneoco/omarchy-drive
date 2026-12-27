@@ -78,7 +78,7 @@ func (s *workerState) dispatch(action string, args []string) error {
 			if action == "due" && (j.Minutes == 0 || time.Now().Unix()-j.Last < int64(j.Minutes)*60) {
 				continue
 			}
-			if err := s.runMapping(j, false); err != nil {
+			if err := s.runMapping(j, false); err != nil || s.stopBatch {
 				return err
 			}
 		}

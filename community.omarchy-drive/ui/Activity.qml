@@ -76,7 +76,7 @@ ColumnLayout {
             elide: Text.ElideMiddle
           }
           Label {
-            text: entry.modelData[2] ? "✓ Complete" : "! Failed"
+            text: entry.modelData[2] ? "✓ Complete" : entry.modelData[5]?.reason === "cancelled" ? "Stopped" : "! Failed"
             color: entry.modelData[2] ? root.app.accent : Commons.Color.urgent
           }
         }

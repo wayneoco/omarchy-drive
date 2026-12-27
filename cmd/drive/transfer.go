@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -187,6 +188,12 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 		return errors.Join(err, s.finish(j, nil, started, "transfer", ""))
 	}
 	defer log.Close()
+	listener, err := net.ListenUnix("unixpacket", stopAddress(run.Log))
+	if err != nil {
+		_, _ = log.WriteString(err.Error() + "\n")
+		return errors.Join(err, s.finish(j, run, started, "transfer", "Cannot set up transfer controls. Check Activity."))
+	}
+	defer listener.Close()
 	s.Active, s.ActiveID, s.ActiveRun = j.Account.Name+":"+filepath.Base(j.Local), j.ID, run
 	if err := s.save(); err != nil {
 		_ = os.Remove(log.Name())
@@ -203,13 +210,29 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 		_, _ = log.WriteString(err.Error() + "\n")
 		return errors.Join(err, s.finish(j, run, started, "transfer", failure))
 	}
+	twoWay := j.Mode == "Two-way"
+	stopped := listenForStop(listener, cmd.Process, twoWay)
 	blocked, readErr := s.captureProgress(stderr, log)
 	if readErr != nil {
 		_ = cmd.Process.Kill()
 	}
+	waitErr := cmd.Wait()
+	listener.Close()
 	reason, message := "transfer", failure
-	if cmd.Wait() == nil && readErr == nil {
+	s.stopBatch = <-stopped
+	if s.stopBatch && twoWay {
+		j.Paused = true
+		_, _ = log.WriteString("\nPause requested. Two-way sync was allowed to finish.\n")
+	}
+	if s.stopBatch && !twoWay {
+		// Even a graceful exit may have applied only part of the transfer.
+		reason, message = "cancelled", "Transfer stopped. Check both folders before retrying."
+		_, _ = log.WriteString("\nStop requested by user. Changes already made were not rolled back.\n")
+	} else if waitErr == nil && readErr == nil {
 		reason, message = "", "Transfer complete"
+		if s.stopBatch {
+			message = "Two-way sync complete. Mapping paused."
+		}
 	} else if blocked {
 		reason, message = "deletions", "Deletion blocked. Select the folder in Drive → Preview & run to review."
 	}

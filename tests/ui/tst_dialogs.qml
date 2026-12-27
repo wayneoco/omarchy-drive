@@ -20,17 +20,20 @@ Item {
     property var stack
     property bool previewFails
     property var history
+    property var activeRun
     SignalSpy { id: closed; signalName: "dismissed" }
 
     function init() {
       previewFails = false
       history = []
+      activeRun = null
       job = {id: "sample", account: remote, mode: "Backup", minutes: 15, local: "/local",
              remote: "Notes", ready: true, versions: true, exclude: ["*.tmp"], paused: false}
       Backend.calls = []
       Backend.reply = args => {
         switch (args[0]) {
-        case "state": return {jobs: [job], history: history}
+        case "state": return {jobs: [job], history: history, active: activeRun ? "fixture:Notes" : "", active_id: activeRun ? job.id : "", active_run: activeRun}
+        case "stop": return previewFails ? {error: "Transfer ended"} : null
         case "log": return "contents of " + args[1]
         case "preferences": return {upload: 512, download: 0, notifications: "manual"}
         case "save-preferences": return null
@@ -87,6 +90,52 @@ Item {
     }
 
     function actions() { return Backend.calls.map(args => args[0]).join(",") }
+
+    function test_stopConfirmation() {
+      activeRun = {mode: "Backup", log: job.id}
+      open("stop")
+      app.width = 370
+      app.height = 430
+      compare(stack.currentItem.heading, "Stop transfer?")
+      verify(stack.currentItem.text.includes("fixture:Notes"))
+      verify(stack.currentItem.text.includes("pause"))
+      verify(!stack.currentItem.canSubmit)
+      compare(actions(), "state")
+      press("Stop transfer")
+      compare(actions(), "state,stop")
+      compare(Backend.calls[1][1], job.id)
+      compare(stack.currentItem.heading, "Stop requested")
+      press("Close")
+      compare(closed.count, 1)
+    }
+
+    function test_twoWayPauseAfterSync() {
+      activeRun = {mode: "Two-way", log: job.id}
+      open("stop")
+      app.width = 370
+      app.height = 430
+      compare(stack.currentItem.heading, "Pause after sync?")
+      verify(stack.currentItem.warning.includes("must finish"))
+      press("Pause after sync")
+      compare(stack.currentItem.heading, "Pause requested")
+      compare(actions(), "state,stop")
+    }
+
+    function test_keepRunning() {
+      activeRun = {mode: "Backup", log: job.id}
+      open("stop")
+      press("Keep running")
+      compare(actions(), "state")
+      compare(closed.count, 1)
+    }
+
+    function test_staleStop() {
+      activeRun = {mode: "Backup", log: "different"}
+      open("manage")
+      app.start("stop")
+      verify(app.problem.includes("ended"))
+      compare(actions(), "state")
+    }
 
     function test_preferences_data() {
       return [{tag: "compact", width: 370, height: 430}, {tag: "desktop", width: 526, height: 444}]

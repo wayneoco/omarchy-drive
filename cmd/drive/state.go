@@ -15,6 +15,7 @@ type workerState struct {
 	dir          string
 	prefs        preferences
 	scheduledRun bool
+	stopBatch    bool
 	Account      *Account          `json:"account"`
 	Jobs         []*mapping        `json:"jobs"`
 	History      []json.RawMessage `json:"history"`
@@ -123,7 +124,7 @@ func decodeMapping(raw []byte, legacy bool) (mapping, error) {
 	}
 	switch j.Reason {
 	case "":
-	case "local", "remote", "interrupted", "deletions", "both", "listing", "transfer":
+	case "local", "remote", "interrupted", "cancelled", "deletions", "both", "listing", "transfer":
 		if j.Failed == nil || !*j.Failed {
 			return j, errors.New("Failure reason without a failed mapping")
 		}

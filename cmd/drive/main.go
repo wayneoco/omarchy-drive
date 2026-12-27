@@ -57,6 +57,10 @@ func request(args []string) (any, error) {
 	switch action {
 	case "state":
 		return readState()
+	case "stop":
+		if len(args) == 1 {
+			return nil, requestStop(args[0])
+		}
 	case "preferences":
 		dir, err := workerDir()
 		if err != nil {

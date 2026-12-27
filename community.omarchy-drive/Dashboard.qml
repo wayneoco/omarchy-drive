@@ -194,6 +194,7 @@ ColumnLayout {
   ColumnLayout {
     id: transfer
     readonly property var stats: panel.info.stats
+    readonly property bool twoWay: panel.info.active_run?.mode === "Two-way"
     readonly property bool hasBytes: panel.known(stats?.bytes)
     readonly property bool hasSpeed: panel.known(stats?.speed)
     readonly property bool hasEta: panel.known(stats?.eta)
@@ -207,13 +208,24 @@ ColumnLayout {
       Label {
         Layout.fillWidth: true
         color: panel.accent
-        text: panel.t("busy").arg(panel.info.active || "")
+        text: panel.t(panel.info.stopping ? (transfer.twoWay ? "finishing" : "stopping") : "busy").arg(panel.info.active || "")
         elide: Text.ElideMiddle
       }
       Label {
         visible: transfer.hasTotal
         color: panel.accent
         text: panel.t("percent").arg(Commons.I18n.formatNumber(Math.floor(transfer.percent)))
+      }
+      Tap {
+        visible: !!panel.info.active_run?.log && !panel.info.stopping
+        implicitWidth: stopLabel.implicitWidth + Style.space(18)
+        implicitHeight: Style.space(28)
+        resting: Qt.alpha(Commons.Color.urgent, 0.10)
+        Accessible.role: Accessible.Button
+        Accessible.name: stopLabel.text
+        Accessible.onPressAction: clicked()
+        onClicked: panel.request("stop", panel.info.active_run.log)
+        Label { id: stopLabel; anchors.centerIn: parent; text: panel.t(transfer.twoWay ? "pauseAfter" : "stop"); color: Commons.Color.urgent }
       }
     }
     Rectangle {
