@@ -41,8 +41,9 @@ Item {
 
     function find(item, predicate) {
       if (predicate(item)) return item
-      for (const child of item.children) {
-        const match = find(child, predicate)
+      // Qt 6.4 exposes children as an indexed QML list, not a JS iterable.
+      for (let i = 0; i < item.children.length; ++i) {
+        const match = find(item.children[i], predicate)
         if (match) return match
       }
       return null
