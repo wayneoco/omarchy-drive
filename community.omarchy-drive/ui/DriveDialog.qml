@@ -13,6 +13,7 @@ Scope {
   required property var request
   required property string executable
   signal dismissed()
+  signal stopRequested(string run)
   readonly property var dialogWindow: app
   FloatingWindow {
     id: app
@@ -109,6 +110,29 @@ Scope {
         const job = state.jobs.find(j => j.id === id)
         if (job) push(detailsPage, {job})
         else problem = "Mapping no longer exists. Reopen Drive."
+      } else if (action === "stop") {
+        const run = shell.request.jobId
+        if (!run || !state.active || state.active_run?.log !== run) {
+          problem = "That transfer has ended. Reopen Drive to see current activity."
+          return
+        }
+        const twoWay = state.active_run.mode === "Two-way"
+        const mapped = state.active_id !== "manual"
+        const detail = state.active_run.mode + " · " + state.active + "\n\n" + (twoWay
+          ? "Drive will finish syncing this folder, pause its schedule and skip the rest of this batch. Other schedules are unchanged."
+          : mapped
+          ? "This mapping will pause for review. Remaining folders in this batch will be skipped. Other schedules are unchanged."
+          : "Check the destination before retrying. One-time transfers skip existing files.")
+        confirm(twoWay ? "Pause after sync?" : "Stop transfer?", detail, twoWay ? "Pause after sync" : "Stop transfer", () => {
+          applying = true
+          call(["stop", run], () => {
+            shell.stopRequested(run)
+            pages.clear(StackView.Immediate)
+            confirm(twoWay ? "Pause requested" : "Stop requested", twoWay
+              ? "This sync will finish normally. Check Activity before resuming the mapping."
+              : "Wait for Drive to finish stopping. Check Activity and compare both folders before retrying.", "Close", () => shell.dismissed())
+          })
+        }, twoWay ? "Two-way sync must finish to protect its sync history." : "Changes already made will not be undone. Stopping can take time.")
       } else if (action === "activity") {
         push(activityPage, {})
       } else problem = "Unknown Drive action."
@@ -151,6 +175,7 @@ Scope {
       switch (reason) {
       case "local": return "Check that the original folder is mounted and accessible. If it was replaced, create a new mapping."
       case "remote": return "Check the saved remote name, type and credentials in rclone. Switching dashboard accounts does not reassign a mapping."
+      case "cancelled": return "Stopped by request. Compare both folders and check for partial changes before retrying."
       case "interrupted": return "Transfer interrupted. Compare both folders before retrying."
       case "deletions": return "Deletion limit reached. Restore any unexpected missing files before approving changes."
       case "both": return "Files appeared on both sides. Review the first merge carefully: newer files win collisions."
@@ -410,7 +435,7 @@ Scope {
             anchors.right: submitButton.visible ? submitButton.left : parent.right
             anchors.rightMargin: submitButton.visible ? 6 : 0
             visible: submitButton.text !== "Close"
-            text: ["about", "activity"].includes(app.requestAction) ? "Close" : "Cancel"
+            text: app.requestAction === "stop" && !!app.page?.warning ? "Keep running" : ["about", "activity", "stop"].includes(app.requestAction) ? "Close" : "Cancel"
             width: app.width < 440 ? implicitWidth : 116
             onClicked: shell.dismissed()
           }

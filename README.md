@@ -58,7 +58,7 @@ Click the Drive icon to open the dashboard. Start with a disposable folder and r
 
 **Updates:** Run `./install.sh` again when transfers are idle. Existing state is preserved and the previous plugin directory is backed up under `~/.local/state/omarchy-drive/`. If the bar still shows the previous UI, run `omarchy restart shell`. The installer refuses conflicting units and older installations under another plugin ID because they would share the same state and timer.
 
-**Downgrading:** Drive 0.9 reads older mappings and activity. After a transfer writes new mapping fields, 0.8 cannot read that state. A plugin backup alone is not a rollback. Do not delete state or restore stale bisync listings to work around this; use a compatible worker.
+**Downgrading:** Drive 0.9 reads older mappings and activity. After a transfer writes new mapping fields, 0.8 cannot read that state. Similarly, a stopped mapping in 0.11 can contain a `cancelled` reason older workers do not recognize. A plugin backup alone is not a rollback. Do not delete state or restore stale bisync listings to work around this; use a compatible worker.
 
 ## Accounts
 
@@ -88,6 +88,16 @@ Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When ent
 - Private local state, bisync listings and logs: `~/.local/state/omarchy-drive/`. Drive retires individual run logs as their entries leave Activity. Logs are bounded; the viewer shows the last 24,000 bytes. Shared legacy logs and versioned files are not part of this cleanup. Removing a mapping does not erase historical state. Do not delete state while using the plugin.
 
 [Preview folder details and activity](activity.png) · [Preview the browser, protections and transfer windows](dialogs.png)
+
+## Stop a transfer
+
+During a transfer, open the dashboard and check the remote, folder and mode before confirming. Choose **Keep running** to dismiss the prompt without changing anything. A confirmation only applies to that attempt. Previews, archive recovery and cleanup are not controlled by these buttons.
+
+- **Pause after sync…** (Two-way): Drive lets the current folder finish so rclone can update its bisync listings. It then pauses the mapping and skips the rest of this batch. A successful sync appears as complete in Activity; resume the mapping separately. Interrupting bisync can invalidate its listings, so Drive does not offer an immediate stop for Two-way.
+
+- **Stop…** (Upload, Download, Backup or Mirror): Drive sends one interrupt to its own rclone process and waits for it to exit. **Stopping is not rollback.** Files already copied, replaced or deleted stay changed. Wait for **Stopped** in Activity before retrying. Do not kill rclone or remove its lock files.
+- A stopped mapping pauses for review. The rest of this batch is skipped; other mappings keep their schedules. Compare both folders, check Activity, then use **Preview & run**. Resume separately after a successful run. Drive does not force a bisync reset. If rclone requires resync, back up and reconcile both sides first.
+- One-time transfers have no schedule. Inspect the destination for incomplete or missing files before retrying; existing names are skipped.
 
 ## Transfer preferences
 

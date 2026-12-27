@@ -17,6 +17,7 @@ BarWidget {
   readonly property string accountKey: JSON.stringify(info.account || null)
   readonly property bool google: info.account?.type === "drive"
   property string requested: ""
+  property string stoppingRun: ""
   function refresh() {
     if (!popupOpen || about.running || !info.account) return
     offline = false
@@ -48,6 +49,7 @@ BarWidget {
       Drive.DriveDialog {
         request: dialog.request
         executable: root.folder + "drive"
+        onStopRequested: run => root.stoppingRun = run
         onDismissed: dialog.active = false
       }
     }
@@ -102,6 +104,7 @@ BarWidget {
       id: dashboard
       anchors.fill: parent
       info: Object.assign({}, root.info, {
+        stopping: root.stoppingRun !== "" && root.stoppingRun === root.info.active_run?.log,
         jobs: root.info.jobs.filter(j => j.account?.name === root.info.account?.name && j.account?.type === root.info.account?.type)
       })
       quota: root.quota
