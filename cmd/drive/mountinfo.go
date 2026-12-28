@@ -14,6 +14,7 @@ import (
 )
 
 type mountRecord struct {
+	MountID              string // Kernel mount ID, also reported in /proc/self/fdinfo.
 	Path, Source, FSType string
 	Device, Root         string // Filesystem identity and mounted subtree for bind aliases.
 	ReadOnly, Owned      bool
@@ -38,6 +39,7 @@ func parseMountInfo(r io.Reader, uid int) ([]mountRecord, error) {
 		}
 		options := strings.Split(fields[5], ",")
 		m := mountRecord{
+			MountID:  fields[0],
 			Path:     mountInfoEscapes.Replace(fields[4]),
 			Device:   fields[2],
 			Root:     mountInfoEscapes.Replace(fields[3]),

@@ -18,6 +18,16 @@ Each mount runs in its own transient systemd user service. It is not enabled at 
 - Use an empty, non-symlink directory owned by you. Drive rejects group- or world-writable mount directories and mount locations overlapping a synced folder. Keep mapped folders, one-time transfers and restore destinations outside Drive mounts. Do not rename or move the mount folder while mounted.
 - If a mount fails, check FUSE access and the service journal shown in the error. If you remove a remote from rclone, use **Refresh** to find its existing mount and unmount it. Mount and unmount when transfers are idle. Unmount all Drive accounts before updating or uninstalling the plugin.
 
+## Copy a link from a mount
+
+With Drive 0.20.0+ and the [optional Folio action](synchronization.md#copy-a-google-drive-link-in-folio), right-click one regular file under `~/Cloud/<account>/` and choose **Share → Copy Google Drive Link**. This works on read-only and clean writable Google Drive mounts created in **Mounts**, without a sync mapping. Existing Folio users don’t need to reinstall the action. Copying a link does not grant access.
+
+Drive checks the original mount, account and configuration. It compares the mounted file’s size and modification time with two remote listings and checks that the visible path, object IDs and remote checksum agree. It doesn’t download the file. The mounted filesystem doesn’t expose the Google object ID, so a stale entry and a replacement with identical size and timestamp can be indistinguishable. Verify the destination before sending a link.
+
+To detect changes to the remote root or shared drive, Drive reads the selected Google Drive remote’s configuration in memory at mount startup and during link lookup. Only a fingerprint of the configuration path, redacted settings and storage IDs is added to the transient service description. Drive does not log that configuration or store credentials. This is not proof of the signed-in user’s identity. Never repoint a remote name to another account.
+
+For a writable mount, close editors and wait for **all** uploads on that account to finish. Pending writes, uncertain cache state, moved mounts, shortcuts and ambiguous paths can prevent copying. If a stale listing persists, use the normal safe unmount procedure and mount again. Never clear the cache to get a link.
+
 ## Mount with write access
 
 **Mount** stays read-only. Choose **Write…** in **Drive → Mounts** only if you want file-manager edits to change the whole remote. This requires rclone 1.76 or newer in the 1.x series and a private user runtime directory at `/run/user/<uid>`. There is no automatic mounting or recovery at login.
