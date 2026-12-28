@@ -21,7 +21,7 @@ fi
 exec rclone-real "$@"
 `), 0700))
 	testWrite(t, f.local+"/file", "fixture")
-	f.do("once", "Upload", f.local, "remote", cliJSON(f.first))
+	f.do("once", "Upload", f.local, "remote", cliJSON(f.first), uploadReview(t, f.local, "folder"))
 	checkFile(t, f.home+"/lock-check", "inherited\n")
 }
 

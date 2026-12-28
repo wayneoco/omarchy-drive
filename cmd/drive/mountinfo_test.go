@@ -14,8 +14,8 @@ func TestParseMountInfo(t *testing.T) {
 	const line = `41 25 0:32 / /Drive\040files\011x\012y\134040` + "\u00a0" + `z ro,nosuid,nodev shared:7 master:2 - fuse.rclone ` + source + ` rw,user_id=1000,group_id=1000`
 	records, err := parseMountInfo(strings.NewReader(line+"\n"+`25 1 8:1 / / rw - ext4 /dev/data\040disk ro`), 1000)
 	mustTest(t, err)
-	want := mountRecord{Path: "/Drive files\tx\ny\\040\u00a0z", Source: source, FSType: "fuse.rclone", ReadOnly: true, Owned: true}
-	if len(records) != 2 || records[0] != want || records[1] != (mountRecord{Path: "/", Source: "/dev/data disk", FSType: "ext4"}) {
+	want := mountRecord{Path: "/Drive files\tx\ny\\040\u00a0z", Source: source, FSType: "fuse.rclone", ReadOnly: true, Owned: true, Device: "0:32", Root: "/"}
+	if len(records) != 2 || records[0] != want || records[1] != (mountRecord{Path: "/", Source: "/dev/data disk", FSType: "ext4", Device: "8:1", Root: "/"}) {
 		t.Fatalf("unexpected mount information: %+v", records)
 	}
 	// Neither a read-only superblock nor a mount-level user_id is sufficient.
@@ -58,7 +58,7 @@ func TestParseMountInfoWritable(t *testing.T) {
 	const line = "41 25 0:32 / /Drive rw,nosuid - fuse.rclone " + source + " rw,user_id=1000,group_id=1000"
 	records, err := parseMountInfo(strings.NewReader(line), 1000)
 	mustTest(t, err)
-	want := mountRecord{Path: "/Drive", Source: source, FSType: "fuse.rclone", Owned: true}
+	want := mountRecord{Path: "/Drive", Source: source, FSType: "fuse.rclone", Owned: true, Device: "0:32", Root: "/"}
 	if len(records) != 1 || records[0] != want {
 		t.Fatalf("unexpected writable mount: %+v", records)
 	}

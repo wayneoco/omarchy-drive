@@ -593,7 +593,7 @@ func TestWorkerOnceUsesSelectedAccountAndIgnoresExisting(t *testing.T) {
 	testWrite(t, f.local+"/doc", "selected")
 	testWrite(t, f.local+"/other", "do not replace")
 	testWrite(t, f.other+"/other", "keep")
-	f.do("once", "Upload", f.local, "remote", cliJSON(f.second))
+	f.do("once", "Upload", f.local, "remote", cliJSON(f.second), uploadReview(t, f.local, "folder"))
 	checkMissing(t, f.remote+"/doc")
 	checkFile(t, f.other+"/other", "keep")
 	f.do("once", "Download", f.home+"/download", "remote", cliJSON(f.second))

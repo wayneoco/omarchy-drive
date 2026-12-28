@@ -57,7 +57,7 @@ func TestWorkerHistoryRetiresOnlyEvictedRunLogs(t *testing.T) {
 		history = append(history, entry(name))
 	}
 	testWrite(t, f.base+"/state.json", cliJSON(testObject{"account": f.first, "jobs": []any{}, "history": history}))
-	f.do("once", "Upload", f.local, "remote", cliJSON(f.first))
+	f.do("once", "Upload", f.local, "remote", cliJSON(f.first), uploadReview(t, f.local, "folder"))
 	f.checkLatest("Upload", "")
 	checkJSON(t, f.state().History[1:], history[:29])
 	checkMissing(t, f.base+"/"+evicted+".log")

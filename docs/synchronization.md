@@ -14,6 +14,14 @@ Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When ent
 
 - **Upload** or **Download** copies one file or folder once. **Download** browses the entire selected account, not just synced folders. It doesn’t require a [mount](mounting.md) or change your sync settings. Search within the current Drive folder and double-click a subfolder or click its **›** button to enter it. The listing refreshes in place; Cancel closes the browser even while a folder loads. Select a folder and press Download to copy it. Existing destination names are skipped, not updated. **New folder** asks for a name. **Create** makes a real remote folder immediately.
 
+### Choosing an upload source
+
+Choose a regular file or a folder, not a symbolic link. Drive refuses your whole home directory, hidden top-level locations such as `~/.ssh`, Drive state (including version history and writable caches), and the active rclone configuration. Selecting a parent folder that contains protected configuration or state is also blocked. Drive checks for mounted aliases, rejects folders containing nested mounts and refuses regular files with multiple hard links, including those inside a selected folder. Choose a narrower source instead.
+
+Drive checks the selected file or folder when you choose it and again when the worker starts. For folders, checking the tree for hard links can take time. If it was replaced or changed, select it again. The worker keeps the selected object open during upload so renaming it cannot redirect the transfer to a replacement at the old path.
+
+**A folder upload includes hidden files.** Drive does not scan the contents for secrets or make a frozen copy of the tree. Review the folder first, including hidden files and linked copies of private data. Do not edit files or move folders during upload. These checks apply to one-time Upload, not to synchronization mappings.
+
 ## Sync modes and schedules
 
 Choose **Backup** to copy local changes to the cloud, **Download** for the opposite direction, or **Two-way** to merge changes on both sides. Choose manual runs or a 15-minute, hourly or daily schedule. **Mirror** is manual only.

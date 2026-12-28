@@ -195,7 +195,7 @@ func (s *workerState) prepareMerge(j *mapping, reviewed bool, started time.Time)
 	return false, s.preflightFailure(j, started, reason, message)
 }
 
-func (s *workerState) transfer(j *mapping, args []string, started time.Time) error {
+func (s *workerState) transfer(j *mapping, args []string, started time.Time, upload *os.File) error {
 	run, log, err := s.openLog(j)
 	if err != nil {
 		return errors.Join(err, s.finish(j, nil, started, "transfer", ""))
@@ -217,6 +217,9 @@ func (s *workerState) transfer(j *mapping, args []string, started time.Time) err
 	// Keep the same flock held if the worker dies before rclone exits. A
 	// recovery request must not mistake an orphaned transfer for an idle one.
 	cmd.ExtraFiles = []*os.File{s.lock}
+	if upload != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, upload)
+	}
 	stderr, err := cmd.StderrPipe()
 	if err == nil {
 		err = cmd.Start()
