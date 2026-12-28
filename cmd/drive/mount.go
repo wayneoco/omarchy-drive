@@ -300,15 +300,25 @@ func uniqueMount(records []mountRecord, path, token string) bool {
 	return found
 }
 
+type mountDescription struct {
+	Account
+	LinkBinding string `json:"linkBinding,omitempty"`
+}
+
 func mountedAccount(record mountRecord) Account {
+	return describeMount(record).Account
+}
+
+func describeMount(record mountRecord) mountDescription {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	raw, err := exec.CommandContext(ctx, "systemctl", "--user", "show", record.Source+".service", "--property=Description", "--value").Output()
-	var a Account
-	if err == nil && json.Unmarshal([]byte(strings.TrimPrefix(string(raw), "Omarchy Drive: ")), &a) == nil && a.valid() {
-		return a
+	var d mountDescription
+	text, ok := strings.CutPrefix(string(raw), "Omarchy Drive: ")
+	if err == nil && ok && json.Unmarshal([]byte(text), &d) == nil && d.valid() {
+		return d
 	}
-	return Account{Name: filepath.Base(record.Path), Type: "existing mount"}
+	return mountDescription{Account: Account{Name: filepath.Base(record.Path), Type: "existing mount"}}
 }
 
 func accessMount(action string, args []string) (any, error) {
@@ -462,7 +472,14 @@ func startMount(dir string, entry mountEntry) error {
 			return err
 		}
 	}
-	description, err := json.Marshal(entry.Account)
+	d := mountDescription{Account: entry.Account}
+	if entry.Type == "drive" {
+		// Missing binding disables only Folio lookup, not mounting or recovery.
+		if binding, err := configBinding(config, entry.Account); err == nil {
+			d.LinkBinding = mountLinkBinding(config, entry.Account, binding)
+		}
+	}
+	description, err := json.Marshal(d)
 	if err != nil {
 		return err
 	}

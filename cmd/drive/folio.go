@@ -42,7 +42,7 @@ func folioLink(args []string) map[string]string {
 	})
 	if err != nil {
 		switch err {
-		case errDriveBusy, errLinkLocal, errLinkChanged, errLinkRemote:
+		case errDriveBusy, errLinkLocal, errLinkChanged, errLinkRemote, errLinkMount, errLinkWrites:
 			return map[string]string{"error": err.Error()}
 		default:
 			return map[string]string{"error": "Cannot verify Drive state. Check Drive and try again."}
@@ -54,6 +54,13 @@ func folioLink(args []string) map[string]string {
 func (s *workerState) googleFileID(path string) (string, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !utf8.ValidString(path) || strings.IndexFunc(path, unicode.IsControl) >= 0 {
 		return "", errLinkLocal
+	}
+	records, err := mountedFilesystems()
+	if err != nil {
+		return "", errLinkMount
+	}
+	if m, found := linkMount(path, records); found {
+		return s.mountedFileID(path, m)
 	}
 	var job *mapping
 	for _, j := range s.Jobs {
@@ -86,7 +93,7 @@ func (s *workerState) googleFileID(path string) (string, error) {
 	rel := strings.TrimPrefix(path, job.Local+"/")
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	local, err := linkLookup(ctx, job.Local, rel, job.patterns(), false)
+	local, err := linkLookup(ctx, job.Local, rel, job.patterns(), linkLocal)
 	if err != nil || local.Size != pinned.Size() {
 		return "", errLinkLocal
 	}
@@ -97,7 +104,7 @@ func (s *workerState) googleFileID(path string) (string, error) {
 		return "", errLinkChanged
 	}
 	// Only list metadata. `rclone link` can grant public access.
-	remote, err := linkLookup(ctx, prefix, job.Remote+"/"+rel, nil, true)
+	remote, err := linkLookup(ctx, prefix, job.Remote+"/"+rel, nil, linkRemote)
 	if err != nil || !linkDigest.MatchString(remote.Hashes["sha256"]) {
 		return "", errLinkRemote
 	}
@@ -132,19 +139,34 @@ type linkEntry struct {
 	IsDir    bool
 	Size     int64
 	Hashes   map[string]string
+	ModTime  string
+	parents  string
 }
+
+type linkSource int
+
+const (
+	linkLocal linkSource = iota
+	linkRemote
+	linkMounted
+)
 
 // Start at the account root so duplicate parent names are visible too. Let
 // rclone apply the mapping's exclusion rules relative to the local root.
-func linkLookup(ctx context.Context, root, target string, exclude []string, remote bool) (linkEntry, error) {
+func linkLookup(ctx context.Context, root, target string, exclude []string, source linkSource) (linkEntry, error) {
 	if !validRemotePath(target) || strings.IndexFunc(target, unicode.IsControl) >= 0 {
 		return linkEntry{}, errLinkRemote
 	}
 	literal := strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`).Replace(target)
 	args := []string{"lsjson", root, "--recursive", "--max-depth", strconv.Itoa(strings.Count(target, "/") + 1),
-		"--no-mimetype", "--no-modtime", "--drive-skip-shortcuts",
+		"--no-mimetype",
 		"--copy-links=false", "--links=false", "--local-links=false", "--retries=1", "--low-level-retries=2"}
-	if remote {
+	// Mounted lookups must use the mount's configured namespace and
+	// shortcut policy. Composite shortcut IDs fail validation below.
+	if source != linkMounted {
+		args = append(args, "--no-modtime", "--drive-skip-shortcuts")
+	}
+	if source != linkLocal {
 		args = append(args, "--hash-type=SHA256")
 	}
 	for _, pattern := range exclude {
@@ -161,23 +183,31 @@ func linkLookup(ctx context.Context, root, target string, exclude []string, remo
 	}
 	out, err := io.ReadAll(io.LimitReader(pipe, versionListLimit+1))
 	pipe.Close()
-	var entries []linkEntry
+	var entries []struct {
+		linkEntry
+		Size  *int64
+		IsDir *bool
+	}
 	if cmd.Wait() != nil || err != nil || len(out) > versionListLimit || json.Unmarshal(out, &entries) != nil {
 		return linkEntry{}, errLinkRemote
 	}
 	seen := make(map[string]linkEntry)
 	for _, e := range entries {
-		if _, duplicate := seen[e.Path]; duplicate || (remote && !googleID.MatchString(e.ID)) {
+		if _, duplicate := seen[e.Path]; duplicate || e.Size == nil || e.IsDir == nil || (source != linkLocal && !googleID.MatchString(e.ID)) {
 			return linkEntry{}, errLinkRemote
 		}
-		seen[e.Path] = e
+		e.linkEntry.Size, e.linkEntry.IsDir = *e.Size, *e.IsDir
+		seen[e.Path] = e.linkEntry
 	}
+	entry, ok := seen[target]
+	var parents strings.Builder
 	for parent := filepath.Dir(target); parent != "."; parent = filepath.Dir(parent) {
 		if !seen[parent].IsDir {
 			return linkEntry{}, errLinkRemote
 		}
+		parents.WriteString(seen[parent].ID + "/")
 	}
-	entry, ok := seen[target]
+	entry.parents = parents.String()
 	if !ok || entry.IsDir || entry.Size < 0 {
 		return linkEntry{}, errLinkRemote
 	}
