@@ -44,7 +44,7 @@ func TestWorkerWritableConflict(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"all"}, {"run", run}, {"settings", cliJSON([]any{job, "Download", 15})},
-		{"once", "Upload", f.local, "remote", cliJSON(f.first)},
+		{"once", "Upload", f.local, "remote", cliJSON(f.first), uploadReview(t, f.local, "folder")},
 		{"once", "Download", f.local, "remote", cliJSON(f.first)},
 	} {
 		if err := worker(args[0], args[1:]...); err == nil {

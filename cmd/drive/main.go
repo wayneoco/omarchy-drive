@@ -41,9 +41,14 @@ func main() {
 	}
 	if err := worker(args[0], args[1:]...); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		if errors.Is(err, errSharedTimer) {
+		switch {
+		case errors.Is(err, errSharedTimer):
 			notify(errSharedTimer.Error())
-		} else {
+		case errors.Is(err, errUploadChanged):
+			notify(errUploadChanged.Error())
+		case errors.Is(err, errUploadPrivate):
+			notify(errUploadPrivate.Error())
+		default:
 			notify("Drive operation stopped. Check the user journal.")
 		}
 		os.Exit(1)
@@ -114,6 +119,10 @@ func request(args []string) (any, error) {
 	case "log":
 		if len(args) == 1 && safeComponent(args[0]) {
 			return transferLog(args[0])
+		}
+	case "upload-source":
+		if len(args) == 2 {
+			return reviewUpload(args[0], args[1])
 		}
 	case "draft":
 		if len(args) == 1 {

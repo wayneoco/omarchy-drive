@@ -46,6 +46,7 @@ Item {
         case "save-preferences": return null
         case "about": return {version: "0.9.0", author: "Example", rclone: "rclone v1.76.0"}
         case "check-update": return {available: true, version: "v0.10.0"}
+        case "upload-source": return previewFails ? {error: "Private source"} : "source-token"
         case "accounts": return [remote]
         case "mounts": return [Object.assign({name: remote.name, type: remote.type, path: "/home/demo/Cloud/fixture",
                                               status: mounted ? "mounted" : "available", token: mounted ? "session" : mountInfo.recovery ? "prior" : ""}, mountInfo)]
@@ -626,6 +627,35 @@ Item {
       compare(app.width, data.width)
       compare(app.height, data.height)
       compare(actions(), "state,list,list")
+    }
+
+    function test_upload_data() {
+      return [{tag: "compact file", width: 370, height: 430, folder: false},
+              {tag: "desktop folder", width: 554, height: 542, folder: true}]
+    }
+    function test_upload(data) {
+      open("upload")
+      app.width = data.width
+      app.height = data.height
+      stack.currentItem.choose(data.folder ? 1 : 0)
+      stack.currentItem.selected("file:///home/demo/Notes")
+      tryCompare(stack, "depth", 3)
+      tryCompare(app, "busy", false)
+      compare(Backend.calls[1], ["upload-source", "/home/demo/Notes", data.folder ? "folder" : "file"])
+      press("Use this folder")
+      compare(stack.currentItem.warning.includes("hidden files"), data.folder)
+      compare(actions(), "state,upload-source,list")
+      press("Upload")
+      compare(Backend.calls[3], ["start", "once", "Upload", "/home/demo/Notes", data.folder ? "Notes" : "", JSON.stringify(remote), "source-token"])
+    }
+    function test_privateUploadRejectedBeforeBrowsing() {
+      open("upload")
+      previewFails = true
+      stack.currentItem.choose(1)
+      stack.currentItem.selected("file:///home/demo")
+      tryCompare(app, "problem", "Private source")
+      compare(actions(), "state,upload-source")
+      compare(stack.depth, 2)
     }
 
     function test_missingAccountOpensSelector() {

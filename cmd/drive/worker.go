@@ -114,7 +114,9 @@ func (s *workerState) dispatch(action string, args []string) error {
 		}
 		return nil
 	case "once":
-		if len(args) != 4 || args[0] != "Download" && args[0] != "Upload" || !filepath.IsAbs(args[1]) || args[2] != "" && !validRemotePath(args[2]) {
+		upload := len(args) == 5 && args[0] == "Upload"
+		download := len(args) == 4 && args[0] == "Download"
+		if (!upload && !download) || !filepath.IsAbs(args[1]) || args[2] != "" && !validRemotePath(args[2]) {
 			return errors.New("Invalid one-time transfer")
 		}
 		if err := checkMountOverlap(args[1]); err != nil {
@@ -135,11 +137,10 @@ func (s *workerState) dispatch(action string, args []string) error {
 			}
 			return errors.Join(err, s.preflightFailure(manual, started, "remote", "Cannot verify the configured remote."))
 		}
-		src, dst := manual.Local, prefix+args[2]
-		if args[0] == "Download" {
-			src, dst = dst, src
+		if upload {
+			return s.upload(manual, prefix, args[2], args[4])
 		}
-		return s.transfer(manual, []string{"copy", src, dst, "--ignore-existing"}, started)
+		return s.transfer(manual, []string{"copy", prefix + args[2], manual.Local, "--ignore-existing"}, started, nil)
 	}
 	if len(args) != 1 {
 		return errors.New("Invalid worker arguments")
@@ -282,5 +283,5 @@ func (s *workerState) runMapping(j *mapping, reviewed bool) error {
 	if err != nil {
 		return err
 	}
-	return s.transfer(j, args, started)
+	return s.transfer(j, args, started, nil)
 }

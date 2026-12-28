@@ -27,6 +27,9 @@ func openRestoreDir(path string) (*os.File, error) {
 		return nil, errors.New("Choose an absolute folder path.")
 	}
 	dir, err := os.Open("/")
+	if err == nil && path == "/" {
+		return dir, nil
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -127,11 +127,13 @@ Scope {
     function browse(files, chosen) { push(browserPage, {files, chosen}) }
     function basename(path) { return path.slice(path.lastIndexOf("/") + 1) }
     function joined(parent, leaf) { return parent ? parent + "/" + leaf : leaf }
-    function once(direction, path, remote) {
+    function once(direction, path, remote, token = "", folder = false) {
       const cloud = account.name + ":" + remote
       const route = direction === "Upload" ? path + "\n→ " + cloud : cloud + "\n→ " + path
-      confirm(direction, route + "\n\nExisting files will be skipped.", direction,
-              () => finish(["start", "once", direction, path, remote, JSON.stringify(account)]))
+      const args = ["start", "once", direction, path, remote, JSON.stringify(account)]
+      if (direction === "Upload") args.push(token)
+      confirm(direction, route + "\n\nExisting files will be skipped.", direction, () => finish(args),
+              folder ? "Includes hidden files. Review the folder contents and avoid changes during upload." : "")
     }
     function start(action) {
       if (["add", "upload", "download"].includes(action) && !account) action = "switch"
@@ -148,7 +150,8 @@ Scope {
         })
       } else if (action === "upload") {
         select("Upload to " + account.name + ":", ["File", "Folder"], i => local(i === 0, path =>
-          browse(false, dest => once("Upload", path, i ? joined(dest, basename(path)) : dest))))
+          call(["upload-source", path, i ? "folder" : "file"], token =>
+            browse(false, dest => once("Upload", path, i ? joined(dest, basename(path)) : dest, token, i === 1)))))
       } else if (action === "download") {
         browse(true, (src, folder) => local(false, dest => once("Download", folder ? joined(dest, basename(src)) : dest, src)))
       } else if (action === "add") {

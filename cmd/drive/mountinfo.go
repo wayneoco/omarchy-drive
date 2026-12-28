@@ -15,6 +15,7 @@ import (
 
 type mountRecord struct {
 	Path, Source, FSType string
+	Device, Root         string // Filesystem identity and mounted subtree for bind aliases.
 	ReadOnly, Owned      bool
 }
 
@@ -38,6 +39,8 @@ func parseMountInfo(r io.Reader, uid int) ([]mountRecord, error) {
 		options := strings.Split(fields[5], ",")
 		m := mountRecord{
 			Path:     mountInfoEscapes.Replace(fields[4]),
+			Device:   fields[2],
+			Root:     mountInfoEscapes.Replace(fields[3]),
 			Source:   mountInfoEscapes.Replace(fs[1]),
 			FSType:   fs[0],
 			ReadOnly: slices.Contains(options, "ro") && !slices.Contains(options, "rw"),

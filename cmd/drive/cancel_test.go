@@ -63,7 +63,7 @@ func TestStopOneTimeTransfer(t *testing.T) {
 	f := newDriveFixture(t)
 	mustTest(t, savePreferences(cliJSON(preferences{128, 128, "issues"})))
 	testWrite(t, f.local+"/large", strings.Repeat("x", 2<<20))
-	log := stopRunningTransfer(t, "once", "Upload", f.local, "remote", cliJSON(f.first))
+	log := stopRunningTransfer(t, "once", "Upload", f.local, "remote", cliJSON(f.first), uploadReview(t, f.local, "folder"))
 	meta := f.checkLatest("Upload", "cancelled")
 	checkJSON(t, meta["log"], log)
 	if len(f.state().Jobs) != 0 || len(f.state().History) != 1 {
