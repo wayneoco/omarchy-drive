@@ -5,14 +5,16 @@
 [![Latest release](docs/images/latest-release.svg)](https://github.com/wayneoco/omarchy-drive/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Browse cloud files, mount accounts and schedule folder transfers from the Omarchy bar. Drive uses your existing rclone connections and keeps each synced folder linked to its original account.
+Browse Google Drive, mount accounts and schedule folder transfers from the Omarchy bar. Omarchy Drive uses your existing rclone connections and keeps each synced folder linked to its original account.
+
+**Google Drive is the only officially supported cloud provider.** Other [rclone backends](docs/installation.md#accounts) remain available but are experimental and unsupported. Existing mappings and schedules are unchanged. Omarchy Drive is an independent project, not affiliated with Google.
 
 <img src="docs/images/dashboard.png" width="415" alt="Google Drive dashboard open from the Omarchy bar, showing Mounts, the preferences gear, storage usage, transfer controls and folder sync schedules">
 
 ## Quick start
 
 1. On your Omarchy desktop, check the [requirements](docs/installation.md#requirements). You’ll need rclone 1.76.0+ and systemd 254+. The Linux x86-64 bundle doesn’t require Go. Source installs need Go 1.23+. Mounting is optional and requires FUSE 3.
-2. Run `rclone listremotes`. If your account isn’t listed, [connect it with `rclone config`](docs/installation.md#before-installation-connect-a-cloud-account).
+2. Run `rclone listremotes`. If your Google Drive account isn’t listed, [connect it with `rclone config`](docs/installation.md#before-installation-connect-a-cloud-account).
 3. From the [latest release](https://github.com/wayneoco/omarchy-drive/releases/latest), [verify and extract the Linux x86-64 bundle](docs/installation.md#linux-x86-64-bundle) or use the source archive. From the extracted folder, run as your desktop user **without sudo**:
 
    ```sh

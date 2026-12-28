@@ -12,7 +12,7 @@ The dashboard shows account storage where supported (including other Google serv
 
 Use **Back** or **Alt+Left** to return one step in a multi-step dialog. When entering a new folder name, **Back** returns to the current listing without creating anything. Earlier steps keep their selections while you go back. **Cancel** exits the workflow. In the Drive browser, **Up** goes to the parent directory, not the previous dialog. Going back does not undo folders you already created.
 
-- **Upload** or **Download** copies one file or folder once. **Download** browses the entire selected account, not just synced folders. It doesn’t require a [mount](mounting.md) or change your sync settings. Search within the current Drive folder and double-click a subfolder or click its **›** button to enter it. The listing refreshes in place; Cancel closes the browser even while a folder loads. Select a folder and press Download to copy it. Existing destination names are skipped, not updated. **New folder** asks for a name. **Create** makes a real remote folder immediately.
+- **Upload** or **Download** copies one file or folder once. **Download** browses the entire selected account, not just synced folders. It doesn’t require a [mount](mounting.md) or change your sync settings. Search within the current Drive folder and double-click a subfolder or click its **›** button to enter it. The listing refreshes in place; Cancel closes the browser even while a folder loads. Select a folder and press Download to copy it. One-time copies skip files rclone finds at the destination. [Stale listings](recovery.md#recover-a-previous-file) can hide existing files. **New folder** asks for a name. **Create** makes a real remote folder immediately.
 
 ### Choosing an upload source
 
@@ -44,7 +44,7 @@ Activity can show **Complete** for a successful sync with an incomplete log and 
 
 Open **Activity**, select the latest failed or stopped run for a paused mapping, and address the problem shown in the log. Choose **Preview retry** for a fresh dry run. Review both locations and the changes, then choose **Retry now** to run the **whole mapping**, not just the last file. This uses the saved remote, mode, exclusions and version settings, even if you switched dashboard accounts. Normal deletion limits still apply.
 
-Drive checks that the mapping and failed attempt still match at preview and execution. If they change, reopen Activity. A successful retry leaves the mapping paused until you choose **Resume**. Older shared logs and removed mappings do not offer retries. For one-time transfers, select the original account and choose both locations again; inspect the destination first because existing files are skipped.
+Drive checks that the mapping and failed attempt still match at preview and execution. If they change, reopen Activity. A successful retry leaves the mapping paused until you choose **Resume**. Older shared logs and removed mappings do not offer retries. For one-time transfers, select the original account and choose both locations again; inspect the destination first because files rclone finds there are skipped.
 
 If a crash leaves a transfer showing as active, reopen the dashboard and follow the [interrupted transfer instructions](troubleshooting.md#a-stopped-transfer-still-appears-to-be-running). Marking an interruption never retries the transfer.
 
@@ -56,7 +56,7 @@ During a transfer, open the dashboard and check the remote, folder and mode befo
 
 - **Stop…** (Upload, Download, Backup or Mirror): Drive sends one interrupt to its own rclone process and waits for it to exit. **Stopping is not rollback.** Files already copied, replaced or deleted stay changed. Wait for **Stopped** in Activity before retrying. Do not kill rclone or remove its lock files.
 - A stopped mapping pauses for review. The rest of this batch is skipped; other mappings keep their schedules. Compare both folders, check Activity, then use **Preview & run**. Resume separately after a successful run. Drive does not force a bisync reset. If rclone requires resync, back up and reconcile both sides first.
-- One-time transfers have no schedule. Inspect the destination for incomplete or missing files before retrying; existing names are skipped.
+- One-time transfers have no schedule. Inspect the destination for incomplete or missing files before retrying; rclone skips names it finds there.
 
 ## Transfer preferences
 

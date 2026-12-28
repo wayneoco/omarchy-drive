@@ -20,7 +20,7 @@ Scope {
     id: app
     readonly property var page: pages.currentItem
     title: page ? page.heading + " · Omarchy Drive" : "Omarchy Drive"
-    readonly property bool compact: ["upload", "switch"].includes(shell.request.action) && pages.depth <= 2
+    readonly property bool compact: !wide && ["upload", "switch"].includes(requestAction) && pages.depth <= 2
     readonly property bool wide: ["manage", "activity"].includes(requestAction) || !!page?.wide
     implicitWidth: Commons.Style.space(compact ? 460 : wide ? 650 : 526)
     implicitHeight: Commons.Style.space(compact ? 286 : wide ? 556 : 444)
@@ -132,8 +132,22 @@ Scope {
       const route = direction === "Upload" ? path + "\n→ " + cloud : cloud + "\n→ " + path
       const args = ["start", "once", direction, path, remote, JSON.stringify(account)]
       if (direction === "Upload") args.push(token)
-      confirm(direction, route + "\n\nExisting files will be skipped.", direction, () => finish(args),
+      confirm(direction, route + "\n\nFiles found at the destination will be skipped.", direction, () => finish(args),
               folder ? "Includes hidden files. Review the folder contents and avoid changes during upload." : "")
+    }
+    function providerLabel(remote) {
+      return remote.type === "drive" ? "Google Drive" : remote.type + "  ·  Unsupported"
+    }
+    function selectAccount(remote) {
+      const apply = () => finish(["switch", JSON.stringify(remote)])
+      if (remote.type === "drive") {
+        apply()
+        return
+      }
+      confirm("Use unsupported provider?",
+              remote.name + ":  ·  " + remote.type + "\n\nTest with disposable files first. Keep an independent backup. Switching does not move folders or change schedules.",
+              "Use anyway", apply,
+              "Only Google Drive is officially supported. Other providers are experimental. Stale file listings can cause overwrites without a saved version.")
     }
     function start(action) {
       if (["add", "upload", "download"].includes(action) && !account) action = "switch"
@@ -143,10 +157,10 @@ Scope {
           for (const j of state.jobs)
             if (!options.some(a => a.name === j.account.name && a.type === j.account.type)) options.push(j.account)
           if (!options.length) { problem = "No remotes found. Run rclone config first."; return }
-          select("Choose a remote", options.map((a, i) => a.name + ":  ·  " + a.type +
+          select("Choose a remote", options.map((a, i) => a.name + ":  ·  " + providerLabel(a) +
             (i >= configured.length ? "  ·  unavailable" : "") +
             (a.name === account?.name && a.type === account?.type ? "  ·  selected" : "")),
-            i => finish(["switch", JSON.stringify(options[i])]))
+            i => selectAccount(options[i]))
         })
       } else if (action === "upload") {
         select("Upload to " + account.name + ":", ["File", "Folder"], i => local(i === 0, path =>
@@ -174,7 +188,7 @@ Scope {
           }
           const label = state.active || "Unfinished transfer"
           const detail = state.active_id === "manual"
-            ? "Check the destination before downloading or uploading again. Existing files will be skipped."
+            ? "Check the destination before downloading or uploading again. Files found at the destination will be skipped."
             : "Drive will pause the affected mapping. Compare both folders before retrying."
           confirm("Transfer interrupted", label + "\n\n" + detail, "Mark interrupted",
             () => finish(["resolve-interruption", token]),
@@ -192,7 +206,7 @@ Scope {
           ? "Drive will finish syncing this folder, pause its schedule and skip the rest of this batch. Other schedules are unchanged."
           : mapped
           ? "This mapping will pause for review. Remaining folders in this batch will be skipped. Other schedules are unchanged."
-          : "Check the destination before retrying. One-time transfers skip existing files.")
+          : "Check the destination before retrying. One-time transfers skip files found at the destination.")
         confirm(twoWay ? "Pause after sync?" : "Stop transfer?", detail, twoWay ? "Pause after sync" : "Stop transfer", () => {
           applying = true
           call(["stop", run], () => {
@@ -269,7 +283,7 @@ Scope {
       const job = retryJob(row)
       const warning = !meta ? "Older shared log. It may describe a different transfer."
                     : row[2] ? "" : guidance(meta.reason) + (row[3] === "manual"
-                      ? " Select the original account and choose the source and destination again. Existing files are skipped." : "")
+                      ? " Select the original account and choose the source and destination again. Files found at the destination are skipped." : "")
       call(["log", id], text => confirm(meta ? "Transfer log" : "Shared log", label + "\n" +
         new Date(row[0] * 1000).toLocaleString() + "\n\n" + (text || "No log output."),
         job ? "Preview retry" : "Close", () => {

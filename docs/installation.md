@@ -4,7 +4,7 @@
 
 ## Requirements
 
-These are the supported minimums, not a guarantee for every backend. Use current releases, especially for two-way sync. If upgrading from an older Drive installation, update rclone before running the installer. Earlier rclone versions can reject link-control flags or follow symbolic links during remote restore.
+These minimums apply to the supported Google Drive setup. Use current releases, especially for two-way sync. If upgrading from an older Drive installation, update rclone before running the installer. Earlier rclone versions can reject link-control flags or follow symbolic links during remote restore.
 
 | Dependency | Minimum | Tested with | Required feature |
 | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ The installer checks the applicable packages and minimum versions, `jq`, `flock`
 **Drive requires at least one configured rclone remote.** A remote is a name rclone uses for a storage connection. Run `rclone listremotes` to see which connections you already have.
 
 - If your remote is listed (for example, `gdrive:`), skip setup and continue to [Installation](#installation).
-- If it’s missing, run `rclone config`, choose **New remote**, select your storage provider and follow the sign-in prompts. Run `rclone listremotes` again to confirm the name appears.
+- If it’s missing, run `rclone config`, choose **New remote**, select **Google Drive** (`drive`) and follow the sign-in prompts. Run `rclone listremotes` again to confirm the name appears.
 
 Authentication stays with rclone. See [Accounts](#accounts) for switching remotes and how Drive keeps each folder linked to its account.
 
@@ -99,6 +99,10 @@ Run `./install.sh --doctor` for a [read-only local health report](troubleshootin
 Rollback handles ordinary command failures and caught termination signals. It cannot guarantee automatic recovery from power loss or `SIGKILL`. If interrupted that way, preserve any `.drive-install.*` directories under `~/.config/omarchy/plugins/` and `~/.config/systemd/user/` for inspection.
 
 ## Accounts
+
+**Google Drive is the only officially supported provider.** Check `rclone listremotes --long` for the backend type. A Google Drive remote can have any name; its type must be `drive`. Naming another backend `gdrive:` does not make it Google Drive.
+
+Other backends, including iCloud Drive, WebDAV and wrappers such as `crypt`, are experimental and unsupported. **Switch** asks before selecting one. Choose **Back** to keep the current selection or **Use anyway** to continue. The dashboard shows **Experimental** for these accounts, including previously selected ones. **Mounts** labels them **Unsupported** and remains available for unmounting and recovery. Updating does not disable existing schedules. Pause unwanted jobs individually.
 
 Click **Switch** under the dashboard title to choose a configured remote. The widget remembers the selection. New installations prefer Google Drive (`gdrive:` if available), otherwise use **Select remote**. Legacy mappings stay pinned to `gdrive:` even if it is missing.
 

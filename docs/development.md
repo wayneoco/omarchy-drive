@@ -44,6 +44,12 @@ ruby tests/docs.rb
 
 When reporting a problem, redact remote names, paths and file names. Do not attach rclone configuration, credentials, unredacted logs or the widget’s state directory.
 
+### Cloud provider qualification
+
+Google Drive (rclone type `drive`) is the only cloud provider in scope for v1.0 acceptance. Local aliases exercise transfer logic, not cloud behavior. Keep other backends usable for existing accounts and recovery, but do not treat passing local tests as provider qualification.
+
+Before v1.0, verify a fresh Omarchy desktop and a disposable Google Drive account with explicit owner approval. Check account selection, upload and skip-existing behavior, download, scheduled sync, deletion safeguards, version recovery with byte comparisons, and read-only and writable mount recovery. Record results without account names or private paths. Never run these checks against personal data.
+
 ### Folder identity and deletion limits
 
 `rpc draft` and `rpc state` return the device and inode in `identity` as two decimal strings. Keep them opaque through Qt preview, approval and retry: JavaScript numbers cannot represent every 64-bit integer. The worker decodes the pair before comparing it with the saved mapping and filesystem. The on-disk mapping format still uses numeric values and needs no migration.
