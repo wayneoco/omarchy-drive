@@ -26,6 +26,22 @@ func TestFolioMountBinding(t *testing.T) {
 	if mountLinkBinding(config, a, redacted) == binding {
 		t.Fatal("failed to detect new root")
 	}
+	testWrite(t, config, remote+"team_drive = shared\n")
+	if got := mountLinkBinding(config, a, redacted); got == "" || got == binding {
+		t.Fatal("failed to distinguish shared drive")
+	}
+	testWrite(t, config, "[Work]\ntype = alias\n")
+	if mountLinkBinding(config, a, redacted) != "" {
+		t.Fatal("accepted a different backend")
+	}
+	mustTest(t, os.Remove(config))
+	if mountLinkBinding(config, a, redacted) != "" {
+		t.Fatal("accepted a missing remote")
+	}
+	testWrite(t, f.home+"/bin/systemctl", "#!/bin/sh\nprintf '%s\\n' 'Omarchy Drive: "+cliJSON(a)+"'\n")
+	if got := describeMount(mountRecord{Source: "fixture"}); got.Account != a || got.LinkBinding != "" {
+		t.Fatal("legacy mount description not preserved")
+	}
 	d := mountDescription{Account: a, LinkBinding: binding}
 	testWrite(t, f.home+"/bin/systemctl", "#!/bin/sh\nprintf '%s\\n' 'Omarchy Drive: "+cliJSON(d)+"'\n")
 	if got := describeMount(mountRecord{Source: "fixture"}); got != d {

@@ -32,15 +32,26 @@ func mountLinkBinding(config string, a Account, binding string) string {
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%s", config, binding)
+	confirmedDrive := false
 	for _, line := range bytes.Split(raw, []byte{'\n'}) {
 		key, value, ok := bytes.Cut(line, []byte{'='})
 		if !ok {
 			continue
 		}
 		switch name := string(bytes.TrimSpace(key)); name {
+		case "type":
+			if confirmedDrive || !bytes.Equal(bytes.TrimSpace(value), []byte("drive")) {
+				return ""
+			}
+			confirmedDrive = true
 		case "root_folder_id", "team_drive":
 			fmt.Fprintf(h, "\x00%s=%s", name, bytes.TrimSpace(value))
 		}
+	}
+	// rclone can return a header and a diagnostic with exit status zero
+	// when the remote disappears between discovery and config show.
+	if !confirmedDrive {
+		return ""
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
