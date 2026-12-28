@@ -2,6 +2,8 @@
 
 [Omarchy Drive](../README.md) · [Troubleshooting](troubleshooting.md)
 
+See the [native plugin lifecycle proposal](native-lifecycle.md) for the planned migration and safety checks. It does not change the supported installation method.
+
 ## Repository layout
 
 | Path | Contents |
