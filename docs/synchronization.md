@@ -22,6 +22,18 @@ Drive checks the selected file or folder when you choose it and again when the w
 
 **A folder upload includes hidden files.** Drive does not scan the contents for secrets or make a frozen copy of the tree. Review the folder first, including hidden files and linked copies of private data. Do not edit files or move folders during upload. These checks apply to one-time Upload, not to synchronization mappings.
 
+## Copy a Google Drive link in Folio
+
+With Omarchy Drive 0.19.0 or later and a version of Folio that supports plugins, run `./folio.sh install` from the extracted release or checkout **after** installing Drive. Run as your desktop user. Press **F5** in Folio, right-click a single synced file and choose **Share → Copy Google Drive Link**. Paste the link where you want to use it.
+
+**This copies a URL, not a new permission.** Drive uses your existing rclone authorization without opening a browser. It never runs `rclone link`, uploads your file or invites anyone. Existing sharing rules still apply: anyone with access may be able to use the link, including the public if the file was already public. Recipients may need to sign in or request access. Some Google links require an additional resource key that this action does not supply.
+
+Folio may show the action outside synced folders. Drive checks the file against its original Google Drive mapping, not the selected dashboard account. It reads the local file to compare its size and SHA-256 checksum with the remote listing. Large files and slow connections can time out. If verification fails, the action leaves the clipboard alone. Check both copies and the mapping before retrying. A link points to the live remote file, not a snapshot of its contents.
+
+- Use a regular included file, not a folder, a link, a mounted file or a Google-native document. The lookup skips Google Drive shortcuts, including same-named shortcuts. It rejects duplicate files or parent folders in the remaining listing. Missing checksums, interrupted transfers and conflicting writable sessions also prevent copying.
+- Let active transfers finish. Ensure Folio and Drive see the same rclone configuration. Never repoint a remote name to another account.
+- The Folio plugin is separate. To remove it, run `./folio.sh remove` from the same release and press **F5**. To replace it, remove the old copy first. The Drive installer and uninstaller leave the Folio entry alone.
+
 ## Sync modes and schedules
 
 Choose **Backup** to copy local changes to the cloud, **Download** for the opposite direction, or **Two-way** to merge changes on both sides. Choose manual runs or a 15-minute, hourly or daily schedule. **Mirror** is manual only.

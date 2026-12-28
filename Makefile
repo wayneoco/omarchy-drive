@@ -38,8 +38,8 @@ test-mount:
 lint:
 	@files=$$(gofmt -l cmd) || exit 1; if [[ -n $$files ]]; then printf 'Run gofmt on:\n%s\n' "$$files"; exit 1; fi
 	go vet ./...
-	for script in install.sh uninstall.sh tests/*.sh lib/*.sh scripts/*.sh; do bash -n "$$script" || exit 1; done
-	shellcheck -x install.sh uninstall.sh tests/*.sh lib/*.sh scripts/*.sh
+	for script in install.sh uninstall.sh folio.sh folio/omarchy-drive/link tests/*.sh lib/*.sh scripts/*.sh; do bash -n "$$script" || exit 1; done
+	shellcheck -x install.sh uninstall.sh folio.sh folio/omarchy-drive/link tests/*.sh lib/*.sh scripts/*.sh
 	ruby tests/docs.rb
 
 check: lint test test-ui test-install

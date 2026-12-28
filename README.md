@@ -28,6 +28,7 @@ Browse Google Drive, mount accounts and schedule folder transfers from the Omarc
 
 | I want to… | Use |
 | --- | --- |
+| Copy a link to a synced Google Drive file without changing access | [Folio → Share → Copy Google Drive Link](docs/synchronization.md#copy-a-google-drive-link-in-folio) (optional, 0.19.0+) |
 | Copy a file or folder once | [Upload or Download](docs/synchronization.md#dashboard) |
 | Update a local or cloud copy on a schedule | [Backup, Download or Two-way](docs/synchronization.md#sync-modes-and-schedules) |
 | Browse a remote in my file manager without syncing it first | [Mount read-only](docs/mounting.md#mount-an-account-read-only) |
