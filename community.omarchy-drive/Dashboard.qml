@@ -130,7 +130,8 @@ ColumnLayout {
         spacing: 0
         Label {
           Layout.fillWidth: true; font.bold: true; font.pixelSize: Style.font.title
-          text: panel.info.account?.type === "drive" ? panel.t("google") : panel.t("title")
+          text: !panel.info.account ? panel.t("title") : panel.info.account.type === "drive" ? panel.t("google") : panel.t("experimental")
+          elide: Text.ElideRight
         }
         Label {
           Layout.fillWidth: true; color: panel.accent; font.pixelSize: Style.font.bodySmall

@@ -1,6 +1,7 @@
 {
   "title": "Drive",
   "google": "Google Drive",
+  "experimental": "Experimental",
   "choose": "Select remote ▾",
   "switch": "%1:  ·  Switch ▾",
   "unknown": "Not verified",

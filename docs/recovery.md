@@ -4,6 +4,10 @@
 
 ## Recover a previous file
 
+**Keep an independent backup.** Version history can only protect destination files rclone detects. If a server hides an existing file, a transfer can overwrite it without saving a version, even after a preview. One-time uploads can also overwrite a file the server reports as missing.
+
+For example, in a local test with `rclone serve webdav`, a file added directly to the server’s storage after a directory listing stayed hidden in the cached listing. Uploading through that server instead, or disabling its directory cache, avoided the issue. This finding is specific to the tested setup, not all WebDAV servers or Google Drive. If another tool writes to the same storage, stop and verify the destination reflects those changes before transferring.
+
 [Preview the version browser](images/versions.png)
 
 1. Open a mapped folder and choose **Versions**. Use **Remote** for files replaced by Backup or Mirror, **Local** for Download, and check both for Two-way. You can still browse earlier versions after turning versioning off or changing modes. The remote belongs to the mapping, not necessarily the selected dashboard account.

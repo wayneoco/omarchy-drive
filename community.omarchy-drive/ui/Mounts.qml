@@ -61,7 +61,7 @@ ColumnLayout {
           Layout.fillWidth: true
           Label {
             Layout.fillWidth: true
-            text: row.modelData.name + ":  ·  " + row.modelData.type
+            text: row.modelData.name + ":  ·  " + root.app.providerLabel(row.modelData)
             textFormat: Text.PlainText
             font.bold: true
             wrapMode: Text.Wrap

@@ -127,7 +127,7 @@ Item {
         Label {
           Layout.fillWidth: true
           textFormat: Text.PlainText
-          text: "Keep replaced and deleted destination files on the same side. Versions use storage and never expire automatically."
+          text: "Save versions of destination files rclone detects before replacement or deletion. Versions use storage and never expire automatically."
           color: root.app.muted
           wrapMode: Text.WordWrap
         }

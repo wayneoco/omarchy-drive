@@ -22,11 +22,13 @@ Item {
     property var history
     property var activeRun
     property bool mounted
+    property var accounts
     property var mountInfo
     SignalSpy { id: closed; signalName: "dismissed" }
 
     function init() {
       previewFails = false
+      accounts = [remote]
       history = []
       activeRun = null
       mounted = false
@@ -47,7 +49,7 @@ Item {
         case "about": return {version: "0.9.0", author: "Example", rclone: "rclone v1.76.0"}
         case "check-update": return {available: true, version: "v0.10.0"}
         case "upload-source": return previewFails ? {error: "Private source"} : "source-token"
-        case "accounts": return [remote]
+        case "accounts": return accounts
         case "mounts": return [Object.assign({name: remote.name, type: remote.type, path: "/home/demo/Cloud/fixture",
                                               status: mounted ? "mounted" : "available", token: mounted ? "session" : mountInfo.recovery ? "prior" : ""}, mountInfo)]
         case "mount-write": case "recover-mount":
@@ -66,7 +68,7 @@ Item {
         case "list": return [{Name: "report.txt", IsDir: false, Size: 42},
                              {Name: "Notes", IsDir: true}, {Name: "../invalid", IsDir: true}]
         case "preview": return previewFails ? {error: "Preview blocked"} : "Dry run: report.txt"
-        case "start": case "remove": return null
+        case "start": case "remove": case "switch": return null
         default: fail("Unexpected RPC: " + args[0])
         }
       }
@@ -471,7 +473,7 @@ Item {
       open("activity")
       app.showLog(history[0])
       tryCompare(app, "busy", false)
-      verify(stack.currentItem.warning.includes("Existing files are skipped"))
+      verify(stack.currentItem.warning.includes("Files found at the destination are skipped"))
       compare(stack.currentItem.actionLabel, "Close")
       compare(actions(), "state,log")
     }
@@ -656,6 +658,37 @@ Item {
       tryCompare(app, "problem", "Private source")
       compare(actions(), "state,upload-source")
       compare(stack.depth, 2)
+    }
+
+    function test_googleDriveByType() {
+      accounts = [{name: "Work", type: "drive"}]
+      open("switch")
+      verify(stack.currentItem.choices[0].includes("Google Drive"))
+      verify(!stack.currentItem.choices[0].includes("Unsupported"))
+      verify(stack.currentItem.choices[1].includes("unavailable"))
+      stack.currentItem.choose(0)
+      tryCompare(closed, "count", 1)
+      compare(Backend.calls[2], ["switch", JSON.stringify(accounts[0])])
+    }
+
+    function test_unsupportedProvider_data() { return test_browser_data() }
+    function test_unsupportedProvider(data) {
+      accounts = [{name: "gdrive", type: "webdav"}]
+      open("switch")
+      app.width = data.width
+      app.height = data.height
+      verify(stack.currentItem.choices[0].includes("Unsupported"))
+      stack.currentItem.choose(0)
+      compare(stack.currentItem.heading, "Use unsupported provider?")
+      verify(stack.currentItem.warning.includes("Only Google Drive"))
+      verify(stack.currentItem.text.includes("gdrive:"))
+      verify(!stack.currentItem.canSubmit)
+      press("Back")
+      compare(actions(), "state,accounts")
+      stack.currentItem.choose(0)
+      press("Use anyway")
+      compare(Backend.calls[2], ["switch", JSON.stringify(accounts[0])])
+      compare(closed.count, 1)
     }
 
     function test_missingAccountOpensSelector() {
