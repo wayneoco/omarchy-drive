@@ -98,6 +98,10 @@ Run `./install.sh --doctor` for a [read-only local health report](troubleshootin
 
 Rollback handles ordinary command failures and caught termination signals. It cannot guarantee automatic recovery from power loss or `SIGKILL`. If interrupted that way, preserve any `.drive-install.*` directories under `~/.config/omarchy/plugins/` and `~/.config/systemd/user/` for inspection.
 
+### Optional Folio action
+
+To [copy a Google Drive link](synchronization.md#copy-a-google-drive-link-in-folio) from the file manager, run `./folio.sh install` after installing Drive 0.19.0 or later. This adds a separate user plugin under `$XDG_DATA_HOME/folio/plugins/omarchy-drive` (normally `~/.local/share/folio/plugins/omarchy-drive`). Press **F5** in Folio. Run `./folio.sh remove` from the same release to remove this action separately. Neither operation changes sync settings.
+
 ## Accounts
 
 **Google Drive is the only officially supported provider.** Check `rclone listremotes --long` for the backend type. A Google Drive remote can have any name; its type must be `drive`. Naming another backend `gdrive:` does not make it Google Drive.

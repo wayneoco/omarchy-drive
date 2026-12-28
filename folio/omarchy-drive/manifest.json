@@ -1,0 +1,14 @@
+{
+  "folio": 1,
+  "actions": [
+    {
+      "id": "link",
+      "label": "Copy Google Drive Link",
+      "menu": "share",
+      "command": ["./link"],
+      "files": true,
+      "single": true,
+      "busy": "Getting Google Drive link…"
+    }
+  ]
+}

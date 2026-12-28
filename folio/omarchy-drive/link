@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+plugin="$HOME/.config/omarchy/plugins/community.omarchy-drive"
+if [[ $HOME != /* || -L $plugin || ! -f $plugin/drive || -L $plugin/drive || ! -x $plugin/drive ]]; then
+  printf '%s\n' '{"error":"Install Omarchy Drive to copy a Google Drive link."}'
+  exit 1
+fi
+if [[ $# != 1 || ! -f $1 || -L $1 ]]; then
+  printf '%s\n' '{"error":"Select one regular file."}'
+  exit 1
+fi
+exec "$plugin/drive" rpc folio-link "$@"

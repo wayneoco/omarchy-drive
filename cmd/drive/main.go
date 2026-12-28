@@ -73,6 +73,8 @@ func request(args []string) (any, error) {
 	switch action {
 	case "mounts", "mount", "mount-write", "recover-mount", "open-mount", "unmount":
 		return mountRequest(action, args)
+	case "folio-link":
+		return folioLink(args), nil
 	case "doctor":
 		if len(args) == 0 {
 			return diagnose(), nil

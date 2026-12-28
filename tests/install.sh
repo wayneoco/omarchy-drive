@@ -17,6 +17,7 @@ trap 'rm -rf -- "$sandbox"' EXIT
 for key in "${!RCLONE_@}"; do unset "$key"; done
 export HOME="$sandbox/test home" PATH="$sandbox/bin:$PATH" RCLONE_CONFIG="$sandbox/rclone.conf"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" GOPATH="$HOME/go" GOCACHE="$HOME/.cache/go-build"
+unset XDG_DATA_HOME
 # Go's default read-only module cache would prevent unprivileged sandbox cleanup.
 export GOMODCACHE="$GOPATH/pkg/mod" GOFLAGS=-modcacherw
 mkdir -p "$HOME" "$sandbox/bin"
@@ -26,6 +27,7 @@ if $bundle; then
   tar -xzf "$artifacts/omarchy-drive-linux-amd64.tar.gz"
   repo="$sandbox/omarchy-drive-linux-amd64"
   [[ -x $repo/bin/drive && ! -e $repo/go.mod && -s $repo/licenses/x-text-LICENSE ]]
+  [[ -x $repo/folio.sh && -x $repo/folio/omarchy-drive/link ]]
   export TEST_BUNDLE=yes
 else
   unset TEST_BUNDLE
@@ -128,6 +130,71 @@ state="$HOME/.local/state/omarchy-drive"
 units="$HOME/.config/systemd/user"
 run() { "$script" "$@" </dev/null >output 2>&1 || { tail -n 20 output >&2; return 1; }; }
 reject() { if run "$@" 2>/dev/null; then echo 'Unexpected success' >&2; exit 1; fi; }
+
+# Test the optional action with a recording worker, never a real remote or clipboard.
+test_folio() {
+  local -x HOME="$sandbox/folio home" XDG_DATA_HOME="$sandbox/folio data"
+  local script="$repo/folio.sh" drive dest selected
+  drive="$HOME/.config/omarchy/plugins/community.omarchy-drive"
+  dest="$XDG_DATA_HOME/folio/plugins/omarchy-drive"
+  reject install
+  [[ ! -e $dest ]]
+  mkdir -p "$drive"
+  cat > "$drive/drive" <<'SH'
+#!/usr/bin/env bash
+printf '%s\0' "$@" > "$HOME/called"
+printf '%s\n' '{"copy":"fixture"}'
+SH
+  chmod +x "$drive/drive"
+  XDG_DATA_HOME=relative reject install
+  run install
+  [[ -x $dest/link && ! -e $HOME/.local/share/folio ]]
+  jq -e '.folio == 1 and (has("poll") | not) and (.actions | length == 1) and
+    (.actions[0] | .id == "link" and .menu == "share" and .label == "Copy Google Drive Link" and
+      .files and .single and .command == ["./link"] and (.busy | length > 0))' "$dest/manifest.json" >/dev/null
+  selected="$HOME/quoted ' \" \$(touch unexpected) *"$'\nfile'
+  touch "$selected"
+  script="$dest/link"
+  reject "$HOME"
+  ln -s "$selected" "$HOME/symlink"
+  reject "$HOME/symlink"
+  reject "$selected" "$selected"
+  [[ ! -e $HOME/called ]]
+  run "$selected"
+  printf '%s\0' rpc folio-link "$selected" | cmp - "$HOME/called"
+  grep -Fxq '{"copy":"fixture"}' output
+  script="$repo/folio.sh"
+  touch "$dest/.keep"
+  reject remove
+  [[ -f $dest/.keep && -x $dest/link && -f $dest/manifest.json ]]
+  rm "$dest/.keep"
+  echo edited >> "$dest/link"
+  reject install
+  reject remove
+  grep -Fxq edited "$dest/link"
+  [[ -f $dest/manifest.json ]]
+  cp "$repo/folio/omarchy-drive/link" "$dest/link"
+  mv "$dest/manifest.json" "$HOME/saved"
+  ln -s "$HOME/saved" "$dest/manifest.json"
+  reject remove
+  [[ -L $dest/manifest.json && -x $dest/link ]]
+  mv -T "$HOME/saved" "$dest/manifest.json"
+  mv "$dest" "$HOME/original"
+  ln -s "$HOME/original" "$dest"
+  reject install
+  reject remove
+  [[ -L $dest && -x $dest/link ]]
+  rm "$dest"
+  mv "$HOME/original" "$dest"
+  rm "$drive/drive"
+  script="$dest/link" reject "$selected"
+  [[ $(<output) == '{"error":"Install Omarchy Drive to copy a Google Drive link."}' ]]
+  run remove
+  [[ ! -e $dest ]]
+  run remove
+}
+test_folio
+echo 'Folio plugin checks passed.'
 
 if [[ ${1:-} == --portable ]]; then
   TEST_MISSING_PACKAGE=yes reject --check
@@ -239,6 +306,8 @@ run
 cmp "$repo/systemd/omarchy-drive.service" "$units/omarchy-drive.service"
 cmp "$repo/systemd/omarchy-drive.timer" "$units/omarchy-drive.timer"
 [[ -x $plugin/drive ]]
+folio="$HOME/.local/share/folio/plugins/omarchy-drive"
+[[ ! -e $folio ]]
 grep -Fxq 'ExecStart=%h/.config/omarchy/plugins/community.omarchy-drive/drive due' "$units/omarchy-drive.service"
 for asset in "$repo/community.omarchy-drive"/{*.qml,ui/*.qml,i18n/*.json}; do
   cmp "$asset" "$plugin/${asset#"$repo/community.omarchy-drive/"}"
@@ -536,8 +605,13 @@ reject --yes
 grep -q 'interrupted transfer' output
 cp expected "$state/state.json"
 [[ -d $plugin && ! -e $HOME/stopped && ! -e $HOME/reloaded ]]
+script="$repo/folio.sh" run install
+script="$repo/folio.sh" reject install
 run --yes
 [[ ! -e $plugin && -f $HOME/stopped && -f $HOME/reloaded ]]
+[[ -x $folio/link ]]
+script="$repo/folio.sh" run remove
+[[ ! -e $folio ]]
 [[ ! -e $units/omarchy-drive.timer && ! -e $units/omarchy-drive.service ]]
 [[ -f $state/versions/saved && -f $units/unrelated.service ]]
 check_preserved

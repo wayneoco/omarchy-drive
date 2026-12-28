@@ -11,8 +11,9 @@ trap 'rm -rf -- "$work"' EXIT
 name=omarchy-drive-linux-amd64
 root="$work/$name"
 plugin=community.omarchy-drive
-mkdir -p "$root"/{bin,licenses,lib,systemd} "$root/$plugin"/{ui,i18n}
-cp LICENSE README.md uninstall.sh "$root/"
+mkdir -p "$root"/{bin,licenses,lib,systemd,folio/omarchy-drive} "$root/$plugin"/{ui,i18n}
+cp LICENSE README.md uninstall.sh folio.sh "$root/"
+cp folio/omarchy-drive/{manifest.json,link} "$root/folio/omarchy-drive/"
 cp lib/{installation,deployment,doctor}.sh "$root/lib/"
 cp systemd/omarchy-drive.{timer,service} "$root/systemd/"
 cp "$plugin"/{manifest.json,*.qml} "$root/$plugin/"
@@ -35,7 +36,7 @@ cp "$text/PATENTS" "$root/licenses/x-text-PATENTS"
 digest=$(sha256sum < "$root/bin/drive")
 grep -Fxq "readonly bundle_sha256=''" install.sh
 sed "s/^readonly bundle_sha256=''$/readonly bundle_sha256='${digest%% *}'/" install.sh > "$root/install.sh"
-chmod 755 "$root"/{install.sh,uninstall.sh,bin/drive}
+chmod 755 "$root"/{install.sh,uninstall.sh,folio.sh,folio/omarchy-drive/link,bin/drive}
 # Normalize timestamps and owners so the same sources and toolchain yield the same archive.
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' \
   -C "$work" -cf - "$name" | gzip -n > "$work/$name.tar.gz"
