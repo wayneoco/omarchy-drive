@@ -207,32 +207,56 @@ func startSession(dir, config, token string, e mountEntry) error {
 	if err := privateDir(filepath.Dir(writableSocket(token)), true); err != nil {
 		return err
 	}
-	if err := os.Mkdir(path, 0700); err == nil {
+	s := writeSession{Account: e.Account, Config: config, Binding: binding, Token: token, CacheMax: e.CacheMax, Reserve: e.Reserve}
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		if e.Recovery {
-			os.Remove(path)
 			return errors.New("Original cache missing. Do not start recovery.")
 		}
-	} else if !os.IsExist(err) {
+		return createSession(dir, s)
+	} else if err != nil {
 		return err
-	} else {
-		old, err := readSession(path)
-		if err != nil {
-			return err
-		}
-		if old.Account != e.Account || old.Config != config || old.Binding != binding || old.Token != e.Token || e.Recovery != (old.Token != "") {
-			return errors.New("Mount or configuration changed. Verify the original account and refresh.")
-		}
-		if e.Recovery {
-			if err := awaitStopped(old.Token); err != nil {
-				return err
-			}
-		}
-		if err := verifyCache(path, e.Recovery); err != nil {
+	}
+	old, err := readSession(path)
+	if err != nil {
+		return err
+	}
+	if old.Account != e.Account || old.Config != config || old.Binding != binding || old.Token != e.Token || e.Recovery != (old.Token != "") {
+		return errors.New("Mount or configuration changed. Verify the original account and refresh.")
+	}
+	if e.Recovery {
+		if err := awaitStopped(old.Token); err != nil {
 			return err
 		}
 	}
-	s := writeSession{Account: e.Account, Config: config, Binding: binding, Token: token, CacheMax: e.CacheMax, Reserve: e.Reserve}
+	if err := verifyCache(path, e.Recovery); err != nil {
+		return err
+	}
 	return saveJSON(path, "session", s)
+}
+
+// The caller holds the Drive lock. Stage outside write-cache so a process
+// interrupted before publication cannot leave an unmarked account directory.
+// Only the final path is ever passed to rclone; after rename the token must
+// survive even if starting the mount fails.
+func createSession(dir string, s writeSession) error {
+	stage, err := os.MkdirTemp(dir, ".write-cache-init-*")
+	if err != nil {
+		return err
+	}
+	if err := saveJSON(stage, "session", s); err != nil {
+		_ = os.Remove(stage)
+		return errors.New("Could not save the initial writable session. Check disk space and permissions, then retry.")
+	}
+	if err := os.Rename(stage, cacheDir(dir, s.Name)); err != nil {
+		// Never recursively delete a directory or fall back to copying.
+		_ = os.Remove(filepath.Join(stage, "session.json"))
+		_ = os.Remove(stage)
+		if errors.Is(err, syscall.EXDEV) {
+			return errors.New("Drive state and write-cache must be on the same mount to initialize a writable account.")
+		}
+		return err
+	}
+	return nil
 }
 
 func writableArgs(dir string, a Account, token string) ([]string, error) {

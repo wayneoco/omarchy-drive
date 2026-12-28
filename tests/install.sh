@@ -311,7 +311,19 @@ rmdir "$state/write-cache/invalid" "$state/write-cache"
 key=$(printf 'fixture' | sha256sum)
 cache="$state/write-cache/${key%% *}"
 marker="$cache/session.json"
-mkdir -m 700 "$state/write-cache" "$cache"
+mkdir -m 700 "$state/write-cache"
+# An interrupted first publication is outside the authoritative cache tree.
+# A directory at the account path, even an empty one, remains ambiguous.
+stage=$(mktemp -d "$state/.write-cache-init-XXXXXXXX")
+printf 'partial' > "$stage/session-123.tmp"
+run --check
+script="$repo/uninstall.sh" run --check
+run --doctor
+grep -q 'No Drive mount or pending' output
+mkdir -m 700 "$cache"
+reject --check
+script="$repo/uninstall.sh" reject --check
+grep -Fxq partial "$stage/session-123.tmp"
 printf 'unuploaded fixture\n' > "$cache/edit"
 jq -n --arg config "$RCLONE_CONFIG" --arg token "omarchy-drive-write-$EUID-$(printf '%032d' 1)" '
   {name:"fixture",type:"alias",config:$config,binding:("a"*64),token:$token,cacheMax:5,reserve:2}' > "$HOME/pending"

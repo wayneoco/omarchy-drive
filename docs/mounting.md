@@ -32,6 +32,10 @@ While a writable session is open or awaiting recovery, Drive skips that remote�
 
 ### Cache and interrupted writes
 
+On the first writable mount, Drive prepares a private session marker before making the account cache available to rclone. If setup stops before that step finishes, correct the underlying problem (such as low disk space), refresh Mounts and retry **Write…** if the account is available. Drive state and its `write-cache` directory must be on the same mount for this first setup.
+
+If Mounts offers **Recover…**, use that instead. A marker can be active even if the mount never appeared. A cache with a missing or unreadable marker is **not** a fresh start, even if the directory looks empty. Preserve it and seek help. Do not delete, rename or copy staging files into the cache.
+
 A missing mount folder or an external unmount does not mean uploads finished. If installation or removal reports **Writable recovery pending**, use the existing Drive widget to recover the original account, wait for uploads to finish, and unmount normally. Retry `--check` only after recovery. Never clear the cache to make an update pass.
 
 Drive uses rclone’s `writes` cache under `~/.local/state/omarchy-drive/write-cache/`, with a private directory per remote name. The initial cache size target is 5 GiB and the free-space reserve is 2 GiB. Choose 1–1024 GiB for each; Drive remembers the last values for that account. These are eviction targets, not hard quotas. Open files, pending writes and the interval between cache checks can cause temporary overruns. Cached content can remain on disk after unmount and is **not encrypted by Drive**.

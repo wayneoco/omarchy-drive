@@ -55,6 +55,16 @@ unset RCLONE_CONFIG
 mv "$HOME/.local/state/omarchy-drive/state.json" "$sandbox/broken.json"
 "$worker" init
 touch "$sandbox/retain"
+# Limit only the fixture worker's file writes, not the desktop or filesystem.
+# Neither failed first attempt may strand the account or start a service.
+state="$HOME/.local/state/omarchy-drive"
+for attempt in 1 2; do
+  (trap '' XFSZ; ulimit -f 0; rpc mount-write "$account" '' 4 1) | jq -e '.error | contains("Could not save the initial writable session")' >/dev/null
+  rpc mounts | jq -e '.[0] | .status == "available" and .recovery == false' >/dev/null
+  [[ -d $state/write-cache && -z $(ls -A "$state/write-cache") ]]
+  if compgen -G "$state/.write-cache-init-*" >/dev/null; then exit 1; fi
+  echo "Writable initialization failure $attempt left the account available."
+done
 rpc mount-write "$account" '' 4 1 | jq -e '. == null'
 token=$(rpc mounts | jq -er '.[0] | select(.writable and .problem == "" and .cacheMax == 4 and .reserve == 1) | .token')
 mountpoint -q "$path"
