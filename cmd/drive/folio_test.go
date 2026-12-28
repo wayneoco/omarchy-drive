@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -23,7 +24,16 @@ func folioFixture(t *testing.T) (*driveFixture, string, []linkEntry) {
 case "$1:$2" in
   listremotes:--json) echo '[{"name":"Work","type":"drive"}]';;
   config:file) printf 'Configuration file is stored at:\n%s\n' "$RCLONE_CONFIG";;
-  lsjson:"$HOME/local") exec "$HOME/bin/rclone-local" "$@";;
+  lsjson:"$HOME/local")
+    if [ ! -d "$HOME/substitute" ]; then exec "$HOME/bin/rclone-local" "$@"; fi
+    set -e
+    parent="$HOME/local/Notes [1]"
+    /usr/bin/mv "$parent" "$HOME/original"
+    /usr/bin/mv "$HOME/substitute" "$parent"
+    "$HOME/bin/rclone-local" "$@"
+    /usr/bin/mv "$parent" "$HOME/substitute"
+    /usr/bin/mv "$HOME/original" "$parent"
+    echo done > "$HOME/restored";;
   lsjson:Work:)
     printf '%s\n' "$@" >> "$HOME/query"
     if [ -n "$REPLACE" ]; then printf changed > "$REPLACE"; fi
@@ -105,6 +115,52 @@ func TestFolioLinkLocalRefusals(t *testing.T) {
 	f.seed(job)
 	rejectLink(t, path)
 	checkMissing(t, f.home+"/query")
+}
+
+func TestPinnedLinkDigest(t *testing.T) {
+	data := strings.Repeat("abc", 100000)
+	path := t.TempDir() + "/file"
+	testWrite(t, path, data)
+	file, err := os.Open(path)
+	mustTest(t, err)
+	defer file.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := pinnedLinkDigest(ctx, file, 1); err != context.Canceled {
+		t.Fatalf("cancelled read: %v", err)
+	}
+	for _, size := range []int{0, len(data)} {
+		digest, err := pinnedLinkDigest(context.Background(), file, int64(size))
+		mustTest(t, err)
+		if digest != fmt.Sprintf("%x", sha256.Sum256([]byte(data[:size]))) {
+			t.Fatalf("wrong digest for %d bytes", size)
+		}
+	}
+	if _, err := pinnedLinkDigest(context.Background(), file, 1); err == nil {
+		t.Fatal("accepted a short read")
+	}
+}
+
+func TestFolioLinkParentSwap(t *testing.T) {
+	f, path, _ := folioFixture(t)
+	// The remote matches only the temporary replacement. Renaming the
+	// parent back leaves the selected file's identity and ctime intact.
+	mustTest(t, os.Mkdir(f.home+"/substitute", 0700))
+	mustTest(t, os.Rename(path, f.home+"/substitute/draft ? * {a,b} #.txt"))
+	testWrite(t, path, "another")
+	before, err := os.Stat(path)
+	mustTest(t, err)
+	result := folioLink([]string{path})
+	checkFile(t, f.home+"/restored", "done\n")
+	checkFile(t, path, "another")
+	after, err := os.Stat(path)
+	mustTest(t, err)
+	if uploadToken(path, before) != uploadToken(path, after) {
+		t.Fatal("fixture changed the selected file")
+	}
+	if len(result) != 1 || result["error"] != errLinkChanged.Error() {
+		t.Fatalf("link for a substituted file: %v", result)
+	}
 }
 
 func TestFolioLinkRemoteRefusals(t *testing.T) {

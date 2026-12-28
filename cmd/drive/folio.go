@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -85,8 +87,14 @@ func (s *workerState) googleFileID(path string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	local, err := linkLookup(ctx, job.Local, rel, job.patterns(), false)
-	if err != nil || local.Size != info.Size() || !linkDigest.MatchString(local.Hashes["sha256"]) {
+	if err != nil || local.Size != pinned.Size() {
 		return "", errLinkLocal
+	}
+	// A temporary parent rename can redirect a path-based checksum even
+	// when the original file is back in place at the final identity check.
+	digest, err := pinnedLinkDigest(ctx, file, pinned.Size())
+	if err != nil {
+		return "", errLinkChanged
 	}
 	// Only list metadata. `rclone link` can grant public access.
 	remote, err := linkLookup(ctx, prefix, job.Remote+"/"+rel, nil, true)
@@ -95,10 +103,28 @@ func (s *workerState) googleFileID(path string) (string, error) {
 	}
 	current, err := os.Lstat(path)
 	if err != nil || uploadToken(path, current) != uploadToken(path, pinned) || s.checkFolders(job, false) != nil ||
-		remote.Size != local.Size || remote.Hashes["sha256"] != local.Hashes["sha256"] {
+		remote.Size != pinned.Size() || remote.Hashes["sha256"] != digest {
 		return "", errLinkChanged
 	}
 	return remote.ID, nil
+}
+
+// Limit work to the reviewed size even if another process keeps appending.
+func pinnedLinkDigest(ctx context.Context, file *os.File, size int64) (string, error) {
+	h := sha256.New()
+	buf := make([]byte, 128*1024)
+	for size > 0 {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		n, err := io.ReadFull(file, buf[:min(size, int64(len(buf)))])
+		if err != nil {
+			return "", err
+		}
+		h.Write(buf[:n])
+		size -= int64(n)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 type linkEntry struct {
@@ -116,8 +142,11 @@ func linkLookup(ctx context.Context, root, target string, exclude []string, remo
 	}
 	literal := strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`).Replace(target)
 	args := []string{"lsjson", root, "--recursive", "--max-depth", strconv.Itoa(strings.Count(target, "/") + 1),
-		"--hash-type=SHA256", "--no-mimetype", "--no-modtime", "--drive-skip-shortcuts",
+		"--no-mimetype", "--no-modtime", "--drive-skip-shortcuts",
 		"--copy-links=false", "--links=false", "--local-links=false", "--retries=1", "--low-level-retries=2"}
+	if remote {
+		args = append(args, "--hash-type=SHA256")
+	}
 	for _, pattern := range exclude {
 		args = append(args, "--filter=- "+pattern)
 	}
